@@ -1,6 +1,7 @@
 package com.shopkart.dto;
 
 import com.shopkart.entity.Category;
+import org.hibernate.Hibernate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -48,7 +49,7 @@ public class CategoryDto {
                 category.getDisplayOrder(),
                 category.getParent() != null ? category.getParent().getId() : null
         );
-        if (category.getSubCategories() != null && !category.getSubCategories().isEmpty()) {
+        if (category.getSubCategories() != null && Hibernate.isInitialized(category.getSubCategories()) && !category.getSubCategories().isEmpty()) {
             dto.setSubCategories(
                     category.getSubCategories().stream()
                             .map(CategoryDto::fromEntity)
