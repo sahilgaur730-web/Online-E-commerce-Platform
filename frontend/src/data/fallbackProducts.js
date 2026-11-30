@@ -890,6 +890,46 @@ export const FALLBACK_PRODUCTS = [
   },
 ];
 
+export const VIRTUAL_CATEGORY_LABELS = {
+  'mega-deals': 'Mega Deals',
+  laptops: 'Laptops',
+  assured: 'Assured Zone',
+  'top-offers': 'Top Offers',
+};
+
+export const VIRTUAL_CATEGORY_SLUGS = new Set(Object.keys(VIRTUAL_CATEGORY_LABELS));
+
+export const LAPTOP_PRODUCT_REGEX =
+  /\b(macbook|xps|legion|tuf|laptop|notebook|thinkpad|ideapad|vivobook|zenbook|pavilion|inspiron|predator)\b/i;
+
+export function isLaptopProduct(product, electronicsCategoryId = 2) {
+  if (!product) return false;
+  const isElectronics =
+    product.categorySlug === 'electronics' ||
+    Number(product.categoryId) === Number(electronicsCategoryId || 2);
+  if (!isElectronics) return false;
+  const searchable = `${product.title || ''} ${product.description || ''} ${product.brand || ''} ${product.specifications || ''}`;
+  return LAPTOP_PRODUCT_REGEX.test(searchable);
+}
+
+export function applyVirtualCategoryFilter(products, categorySlug, electronicsCategoryId = 2) {
+  if (!Array.isArray(products) || !categorySlug) return products || [];
+  switch (categorySlug) {
+    case 'mega-deals':
+      return products.filter((p) => Boolean(p.dealOfTheDay));
+    case 'laptops':
+      return products.filter((p) => isLaptopProduct(p, electronicsCategoryId));
+    case 'assured':
+      return products.filter((p) => p.inStock !== false);
+    case 'top-offers':
+      return products.filter(
+        (p) => p.topOffer || (p.discountPercentage && p.discountPercentage >= 10)
+      );
+    default:
+      return products;
+  }
+}
+
 export function getFallbackDeals() {
   return FALLBACK_PRODUCTS.filter((p) => p.dealOfTheDay);
 }
@@ -936,14 +976,18 @@ export function filterFallbackProducts({
     );
   }
 
-  if (categoryId) {
+  if (
+    categorySlug === 'mega-deals' ||
+    categorySlug === 'assured' ||
+    categorySlug === 'top-offers'
+  ) {
+    list = applyVirtualCategoryFilter(list, categorySlug);
+  } else if (categorySlug === 'laptops') {
+    list = applyVirtualCategoryFilter(list, 'laptops', categoryId || 2);
+  } else if (categoryId) {
     list = list.filter((p) => p.categoryId === Number(categoryId));
   } else if (categorySlug) {
-    if (categorySlug === 'top-offers') {
-      list = list.filter((p) => p.topOffer);
-    } else {
-      list = list.filter((p) => p.categorySlug === categorySlug);
-    }
+    list = list.filter((p) => p.categorySlug === categorySlug);
   }
 
   if (brand) {

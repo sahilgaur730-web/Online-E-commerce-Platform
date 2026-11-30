@@ -1,13 +1,19 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ProductCard } from '../components/ProductCard';
 import { api } from '../api/client';
-import { FALLBACK_CATEGORIES, filterFallbackProducts } from '../data/fallbackProducts';
+import {
+  FALLBACK_CATEGORIES,
+  VIRTUAL_CATEGORY_LABELS,
+  VIRTUAL_CATEGORY_SLUGS,
+  applyVirtualCategoryFilter,
+  filterFallbackProducts,
+} from '../data/fallbackProducts';
 import { Filter, Star, X, RotateCcw, SlidersHorizontal } from 'lucide-react';
 
 export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, onWishlistToggle, wishlistIds = [] }) {
   const [products, setProducts] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [categories, setCategories] = useState([]);
+  const [categories, setCategories] = useState(FALLBACK_CATEGORIES);
   const [totalCount, setTotalCount] = useState(0);
 
   // Filters State
@@ -38,11 +44,17 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
   }, []);
 
   const fetchFilteredProducts = useCallback(async () => {
+    const isVirtualSlug = VIRTUAL_CATEGORY_SLUGS.has(selectedCategory);
+    const electronicsCategory = categories.find((c) => c.slug === 'electronics');
+    const electronicsCatId = electronicsCategory ? electronicsCategory.id : 2;
     let catId = undefined;
-    if (selectedCategory) {
+    if (selectedCategory === 'laptops') {
+      catId = electronicsCatId;
+    } else if (selectedCategory && !isVirtualSlug) {
       const matched = categories.find((c) => c.slug === selectedCategory);
       if (matched) catId = matched.id;
     }
+    const requestSize = isVirtualSlug ? 100 : 30;
 
     try {
       setLoading(true);
@@ -55,16 +67,15 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
         minRating: minRating || undefined,
         sortBy,
         sortDir,
-        size: 30,
+        size: requestSize,
       });
 
-      if (res && res.content && res.content.length > 0) {
-        const items =
-          selectedCategory === 'top-offers'
-            ? res.content.filter((p) => p.topOffer || (p.discountPercentage && p.discountPercentage >= 10))
-            : res.content;
+      if (res && Array.isArray(res.content)) {
+        const items = isVirtualSlug
+          ? applyVirtualCategoryFilter(res.content, selectedCategory, electronicsCatId)
+          : res.content;
         setProducts(items);
-        setTotalCount(selectedCategory === 'top-offers' ? items.length : res.totalElements);
+        setTotalCount(isVirtualSlug ? items.length : (res.page?.totalElements ?? res.totalElements ?? items.length));
       } else {
         // Fallback filter
         const fallbackRes = filterFallbackProducts({
@@ -77,7 +88,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
           minRating,
           sortBy,
           sortDir,
-          size: 30,
+          size: requestSize,
         });
         setProducts(fallbackRes.content);
         setTotalCount(fallbackRes.totalElements);
@@ -94,7 +105,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
         minRating,
         sortBy,
         sortDir,
-        size: 30,
+        size: requestSize,
       });
       setProducts(fallbackRes.content);
       setTotalCount(fallbackRes.totalElements);
@@ -110,6 +121,10 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
   useEffect(() => {
     setSelectedCategory(initialCategory || '');
     setKeyword(initialKeyword || '');
+    setSelectedBrand('');
+    setMinPrice('');
+    setMaxPrice('');
+    setMinRating('');
   }, [initialCategory, initialKeyword]);
 
   useEffect(() => {
@@ -124,6 +139,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
     setMinRating('');
     setKeyword('');
     setSortBy('popularity');
+    setSortDir('desc');
   };
 
   const sortTabs = [
@@ -132,6 +148,19 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
     { label: 'Price -- High to Low', key: 'price_desc', dir: 'desc' },
     { label: 'Newest First', key: 'newest', dir: 'desc' },
   ];
+
+  const getCategoryDisplayName = (slug) => {
+    if (!slug) return '';
+    if (VIRTUAL_CATEGORY_LABELS[slug]) return VIRTUAL_CATEGORY_LABELS[slug];
+    const matched = categories.find((c) => c.slug === slug);
+    if (matched?.name) return matched.name;
+    return slug
+      .split('-')
+      .map((part) => (part ? part[0].toUpperCase() + part.slice(1) : ''))
+      .join(' ');
+  };
+
+  const selectedCategoryLabel = getCategoryDisplayName(selectedCategory);
 
   const activeFilterCount = [
     selectedCategory,
@@ -163,7 +192,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
         <div className="flex flex-wrap gap-1.5 mb-4 pb-3 border-b border-gray-100">
           {selectedCategory && (
             <span className="inline-flex items-center gap-1 text-[11px] bg-gray-100 px-2 py-0.5 rounded text-gray-700">
-              Category: {selectedCategory}
+              Category: {selectedCategoryLabel}
               <X className="w-3 h-3 cursor-pointer" onClick={() => setSelectedCategory('')} />
             </span>
           )}
@@ -399,7 +428,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-gray-200 gap-3">
             <div>
               <h2 className="text-base font-bold text-gray-900">
-                {keyword ? `Results for "${keyword}"` : selectedCategory ? `${selectedCategory.toUpperCase()} Catalog` : 'All Products'}
+                {keyword ? `Results for "${keyword}"` : selectedCategory ? `${selectedCategoryLabel} Catalog` : 'All Products'}
               </h2>
               <span className="text-xs text-gray-500">
                 (Showing {products.length} of {totalCount} items)
