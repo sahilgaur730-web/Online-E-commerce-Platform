@@ -1,7 +1,7 @@
 package com.shopkart.security;
 
 import com.shopkart.model.Role;
-import com.shopkart.model.User;
+import com.shopkart.entity.User;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.userdetails.UserDetails;

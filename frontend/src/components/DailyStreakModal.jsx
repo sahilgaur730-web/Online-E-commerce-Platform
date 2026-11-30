@@ -97,13 +97,14 @@ export function DailyStreakModal({ isOpen, onClose, onCoinsClaimed }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
-      <div className="bg-white rounded-xs shadow-2xl max-w-md w-full overflow-hidden border border-gray-200">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-2 sm:p-4 backdrop-blur-xs">
+      <div className="bg-white rounded-lg shadow-2xl max-w-md w-full overflow-hidden border border-gray-200">
         {/* Header Strip */}
-        <div className="bg-gradient-to-r from-[#0A3B74] to-[#002F6C] p-5 text-white relative">
+        <div className="bg-gradient-to-r from-sk-navy to-sk-navy-dark p-4 sm:p-5 text-white relative">
           <button
             onClick={onClose}
             className="absolute top-4 right-4 text-white/80 hover:text-white transition p-1 cursor-pointer"
+            aria-label="Close streak modal"
           >
             <X className="w-5 h-5" />
           </button>
@@ -112,7 +113,7 @@ export function DailyStreakModal({ isOpen, onClose, onCoinsClaimed }) {
               <Flame className="w-6 h-6 fill-current" />
             </div>
             <div>
-              <h2 className="text-lg font-black tracking-tight">7-Day SuperCoin Streak</h2>
+              <h2 className="text-base sm:text-lg font-black tracking-tight">7-Day SuperCoin Streak</h2>
               <p className="text-xs text-blue-100">Check in every day to unlock bonus SuperCoins & VIP Perks</p>
             </div>
           </div>
@@ -126,8 +127,8 @@ export function DailyStreakModal({ isOpen, onClose, onCoinsClaimed }) {
         </div>
 
         {/* 7-Day Stepper Grid */}
-        <div className="p-5">
-          <div className="grid grid-cols-7 gap-1.5 sm:gap-2">
+        <div className="p-3 sm:p-5">
+          <div className="grid grid-cols-7 gap-1 sm:gap-2">
             {rewards.map((r) => {
               const isPast = r.day < streakData.currentStreak;
               const isCurrent = r.day === streakData.currentStreak;

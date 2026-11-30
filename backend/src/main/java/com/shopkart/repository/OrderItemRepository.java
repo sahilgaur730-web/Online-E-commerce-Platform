@@ -1,6 +1,6 @@
 package com.shopkart.repository;
 
-import com.shopkart.model.OrderItem;
+import com.shopkart.entity.OrderItem;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;

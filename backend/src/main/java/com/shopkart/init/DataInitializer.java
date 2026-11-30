@@ -1,5 +1,6 @@
 package com.shopkart.init;
 
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import org.springframework.boot.CommandLineRunner;
@@ -328,7 +329,7 @@ public class DataInitializer implements CommandLineRunner {
         // 10. LG 55-inch OLED TV
         Product p10 = createProduct(
                 "LG 55-inch 4K Ultra HD Smart OLED TV (OLED55C3PSA)",
-                "Self-lit OLED pixels bring infinite contrast and 100% color fidelity. α9 AI Processor Gen6 powers enhanced brightness and immersive sound.",
+                "Self-lit OLED pixels bring infinite contrast and 100% color fidelity. Î±9 AI Processor Gen6 powers enhanced brightness and immersive sound.",
                 "LG",
                 new BigDecimal("114990"),
                 new BigDecimal("174990"),
@@ -340,7 +341,7 @@ public class DataInitializer implements CommandLineRunner {
                 catAppliances,
                 seller1,
                 true, false, true,
-                "Screen Size: 55 Inches\nDisplay Tech: Self-Lit 4K OLED\nRefresh Rate: 120Hz Native\nProcessor: α9 AI Processor Gen6\nAudio: 40W Dolby Atmos",
+                "Screen Size: 55 Inches\nDisplay Tech: Self-Lit 4K OLED\nRefresh Rate: 120Hz Native\nProcessor: Î±9 AI Processor Gen6\nAudio: 40W Dolby Atmos",
                 List.of(
                         "https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=600&q=80"
                 )
@@ -578,7 +579,7 @@ public class DataInitializer implements CommandLineRunner {
         // 21. Instant Pot Duo Plus
         Product p21 = createProduct(
                 "Instant Pot Duo Plus 9-in-1 Multi-Use Electric Pressure Cooker (5.7 Liter, 1000W)",
-                "Replaces 9 kitchen appliances: pressure cooker, slow cooker, rice cooker, yogurt maker, steamer, sauté pan, sous vide, sterilizer, and food warmer. Easy-release steam switch.",
+                "Replaces 9 kitchen appliances: pressure cooker, slow cooker, rice cooker, yogurt maker, steamer, sautÃ© pan, sous vide, sterilizer, and food warmer. Easy-release steam switch.",
                 "Instant Pot",
                 new BigDecimal("9499"),
                 new BigDecimal("14999"),
@@ -784,7 +785,7 @@ public class DataInitializer implements CommandLineRunner {
         // 30. LG 55\" OLED evo C3 TV (Appliances)
         Product p30 = createProduct(
                 "LG 55-inch OLED evo C3 Series 4K Smart TV (OLED55C3PSA, 120Hz, Dolby Vision)",
-                "Self-lit OLED pixels with Brightness Booster. α9 AI Processor Gen6 delivers enhanced clarity and depth. Ultra-slim bezel design with native 120Hz refresh rate and 4 HDMI 2.1 ports for pro gaming.",
+                "Self-lit OLED pixels with Brightness Booster. Î±9 AI Processor Gen6 delivers enhanced clarity and depth. Ultra-slim bezel design with native 120Hz refresh rate and 4 HDMI 2.1 ports for pro gaming.",
                 "LG",
                 new BigDecimal("119990"),
                 new BigDecimal("169990"),
@@ -796,7 +797,7 @@ public class DataInitializer implements CommandLineRunner {
                 catAppliances,
                 seller1,
                 true, false, true,
-                "Display: 55-inch 4K Self-Lit OLED evo (3840 x 2160)\nProcessor: α9 AI Processor Gen6 4K\nGaming: 0.1ms response time, NVIDIA G-Sync, AMD FreeSync Premium, 4x HDMI 2.1 (4K@120Hz)\nAudio: 40W 2.2 Channel Dolby Atmos & AI Sound Pro (Virtual 9.1.2 up-mix)\nOS: webOS 23 with ThinQ AI & Magic Remote",
+                "Display: 55-inch 4K Self-Lit OLED evo (3840 x 2160)\nProcessor: Î±9 AI Processor Gen6 4K\nGaming: 0.1ms response time, NVIDIA G-Sync, AMD FreeSync Premium, 4x HDMI 2.1 (4K@120Hz)\nAudio: 40W 2.2 Channel Dolby Atmos & AI Sound Pro (Virtual 9.1.2 up-mix)\nOS: webOS 23 with ThinQ AI & Magic Remote",
                 List.of(
                         "https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=600&q=80",
                         "https://images.unsplash.com/photo-1461151304267-38535e780c79?w=600&q=80"

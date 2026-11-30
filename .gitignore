@@ -71,3 +71,9 @@ replay_pid*
 # AI Agent working directories
 .agents/
 
+
+# Next.js & ShopCart Prisma generated client
+.next/
+next-env.d.ts
+src/generated/prisma/
+tsconfig.tsbuildinfo

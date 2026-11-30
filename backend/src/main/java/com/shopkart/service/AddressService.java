@@ -1,9 +1,9 @@
 package com.shopkart.service;
 
-import com.shopkart.common.ResourceNotFoundException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.AddressDto;
-import com.shopkart.model.Address;
-import com.shopkart.model.User;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.User;
 import com.shopkart.repository.AddressRepository;
 import com.shopkart.repository.UserRepository;
 import org.springframework.stereotype.Service;

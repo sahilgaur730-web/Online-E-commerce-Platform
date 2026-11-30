@@ -1,7 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
-import { api } from '../api/client';
+import { api, generateUuid } from '../api/client';
 import {
   CheckCircle,
   Plus,
@@ -89,6 +89,8 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
   const [paymentFailure, setPaymentFailure] = useState(null);
   const [addressActionError, setAddressActionError] = useState('');
   const [addressFormError, setAddressFormError] = useState('');
+  const orderIdempotencyKeyRef = useRef(null);
+  const paymentIdempotencyKeyRef = useRef(null);
 
   useEffect(() => {
     const handleStorage = () => {
@@ -224,11 +226,10 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
     }
   };
 
-  // SuperCoins & Total calculations
-  const securedPackagingFee = 49;
+  // SuperCoins & Total calculations (synchronized with backend OrderPricing)
   const coinsDeduction = useSuperCoins ? Math.min(superCoinsBalance, 100) : 0;
   const finalCalculatedAmount = Math.max(0, (cart.finalTotal || 0) - coinsDeduction);
-  const totalPayableAmount = finalCalculatedAmount + securedPackagingFee;
+  const totalPayableAmount = finalCalculatedAmount;
   const coinsToEarn = Math.floor(finalCalculatedAmount * 0.04);
 
   const handleProceedToPayment = () => {
@@ -246,12 +247,45 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
     try {
       setIsSubmitting(true);
       setPaymentFailure(null);
-      // Place order via backend
-      const order = await api.createOrder(selectedAddressId, paymentMethod);
+      if (!orderIdempotencyKeyRef.current) {
+        orderIdempotencyKeyRef.current = generateUuid();
+      }
+      // Place order via backend with UUID Idempotency-Key
+      const order = await api.createOrder(
+        selectedAddressId,
+        paymentMethod,
+        orderIdempotencyKeyRef.current
+      );
 
-      // Verify payment in demo sandbox
-      const txnId = 'TXN_' + Date.now();
-      await api.verifyPayment(order.id, txnId, true, null);
+      // Verify online payment via backend intent & signature (skip gateway for COD)
+      if (order.paymentMethod && order.paymentMethod !== 'COD' && paymentMethod === 'COD') {
+        throw new Error(
+          `Order #${order.orderNumber || order.id} was already created for online payment. Please complete online payment or cancel it from My Orders.`
+        );
+      }
+
+      if (paymentMethod !== 'COD') {
+        const intent = await api.createPaymentIntent(order.id, paymentMethod);
+        if (!intent?.mockSignature) {
+          throw new Error(
+            'Payment gateway signature is required. Complete verification through the live payment gateway or enable dev sandbox mode.'
+          );
+        }
+        if (!paymentIdempotencyKeyRef.current) {
+          paymentIdempotencyKeyRef.current = generateUuid();
+        }
+        await api.verifyPayment(
+          order.id,
+          intent.transactionId,
+          intent.mockSignature,
+          paymentIdempotencyKeyRef.current,
+          intent.gatewayOrderId,
+          paymentMethod
+        );
+      }
+
+      orderIdempotencyKeyRef.current = null;
+      paymentIdempotencyKeyRef.current = null;
 
       // SuperCoins Ledger & Balance Tracking
       const ledger = JSON.parse(localStorage.getItem('shopkart_coins_ledger') || '[]');
@@ -286,6 +320,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
       await clearCart();
       setConfirmedOrder({
         ...order,
+        paymentMethod,
         coinsEarned: coinsToEarn,
         coinsRedeemed: coinsDeduction,
       });
@@ -293,6 +328,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       console.error('Payment verification failed:', err);
+      paymentIdempotencyKeyRef.current = null;
       const failRef = 'TXN_ERR_' + Math.floor(100000 + Math.random() * 900000);
       const failureReason = err.message || 'Payment processing was declined by the gateway. Please verify your payment credentials or select an alternative payment method.';
       setPaymentFailure({
@@ -328,6 +364,8 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
   const handleBackToCartAction = () => {
     setPaymentFailure(null);
+    orderIdempotencyKeyRef.current = null;
+    paymentIdempotencyKeyRef.current = null;
     if (onBackToCart) {
       onBackToCart();
     } else {
@@ -1192,9 +1230,9 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
               </span>
             </div>
 
-            <div className="flex justify-between text-gray-700">
-              <span>Secured Packaging Fee:</span>
-              <span>₹49</span>
+            <div className="flex justify-between text-gray-500 text-[11px]">
+              <span>Taxes & GST (18% included):</span>
+              <span>₹{Math.round((cart.finalTotal || 0) * 0.18 / 1.18).toLocaleString('en-IN')}</span>
             </div>
 
             <div className="border-t border-dashed border-gray-300 pt-3 flex justify-between text-sm font-black text-gray-900">

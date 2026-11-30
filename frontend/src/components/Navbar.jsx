@@ -256,12 +256,17 @@ export function Navbar({
   };
 
   const handleDemoSwitch = async (role) => {
-    await loginDemo(role);
-    setShowUserMenu(false);
-    if (role === 'BUYER' && (currentView === 'seller' || currentView === 'admin')) {
-      setCurrentView('home');
-    } else if (role === 'SELLER' && currentView === 'admin') {
-      setCurrentView('home');
+    if (!import.meta.env.DEV) return;
+    try {
+      await loginDemo(role);
+      setShowUserMenu(false);
+      if (role === 'BUYER' && (currentView === 'seller' || currentView === 'admin')) {
+        setCurrentView('home');
+      } else if (role === 'SELLER' && currentView === 'admin') {
+        setCurrentView('home');
+      }
+    } catch {
+      // ignore
     }
   };
 
@@ -695,47 +700,49 @@ export function Navbar({
         )}
       </div>
 
-      {/* Role Switcher */}
-      <div className="border-t border-gray-100 my-1 py-1.5 bg-gray-50/70">
-        <p className="px-4 py-0.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-          Quick Role Switch
-        </p>
-        <div className="flex px-3 gap-1 mt-1">
-          <button
-            type="button"
-            onClick={() => handleDemoSwitch('BUYER')}
-            className={`flex-1 text-[10px] py-1 rounded font-semibold transition ${
-              user?.role === 'BUYER'
-                ? 'bg-sk-navy text-white shadow-xs'
-                : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
-            }`}
-          >
-            Buyer
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDemoSwitch('SELLER')}
-            className={`flex-1 text-[10px] py-1 rounded font-semibold transition ${
-              user?.role === 'SELLER'
-                ? 'bg-sk-navy text-white shadow-xs'
-                : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
-            }`}
-          >
-            Seller
-          </button>
-          <button
-            type="button"
-            onClick={() => handleDemoSwitch('ADMIN')}
-            className={`flex-1 text-[10px] py-1 rounded font-semibold transition ${
-              user?.role === 'ADMIN'
-                ? 'bg-sk-navy text-white shadow-xs'
-                : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
-            }`}
-          >
-            Admin
-          </button>
+      {/* Role Switcher (DEV ONLY) */}
+      {import.meta.env.DEV && (
+        <div className="border-t border-gray-100 my-1 py-1.5 bg-gray-50/70">
+          <p className="px-4 py-0.5 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+            Quick Role Switch (Dev Only)
+          </p>
+          <div className="flex px-3 gap-1 mt-1">
+            <button
+              type="button"
+              onClick={() => handleDemoSwitch('BUYER')}
+              className={`flex-1 text-[10px] py-1 rounded font-semibold transition ${
+                user?.role === 'BUYER'
+                  ? 'bg-sk-navy text-white shadow-xs'
+                  : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              Buyer
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDemoSwitch('SELLER')}
+              className={`flex-1 text-[10px] py-1 rounded font-semibold transition ${
+                user?.role === 'SELLER'
+                  ? 'bg-sk-navy text-white shadow-xs'
+                  : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              Seller
+            </button>
+            <button
+              type="button"
+              onClick={() => handleDemoSwitch('ADMIN')}
+              className={`flex-1 text-[10px] py-1 rounded font-semibold transition ${
+                user?.role === 'ADMIN'
+                  ? 'bg-sk-navy text-white shadow-xs'
+                  : 'bg-white text-gray-700 border border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              Admin
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Log Out (for non-seller authenticated roles) */}
       {isAuthenticated && !isSeller && (
@@ -823,7 +830,8 @@ export function Navbar({
                 type="button"
                 onClick={() => {
                   if (!isAuthenticated) openAuthModal('seller_reg');
-                  else handleDemoSwitch('SELLER');
+                  else if (import.meta.env.DEV) handleDemoSwitch('SELLER');
+                  else openAuthModal('seller_reg');
                 }}
                 className="flex items-center gap-1.5 hover:text-amber-300 transition text-xs font-semibold cursor-pointer"
                 title="Become a Seller"
@@ -1226,7 +1234,8 @@ export function Navbar({
                       onClick={() => {
                         setIsMobileMenuOpen(false);
                         if (!isAuthenticated) openAuthModal('seller_reg');
-                        else handleDemoSwitch('SELLER');
+                        else if (import.meta.env.DEV) handleDemoSwitch('SELLER');
+                        else openAuthModal('seller_reg');
                       }}
                       className="w-full flex items-center gap-3 px-3 py-2 text-xs font-semibold rounded-md hover:bg-gray-100 transition text-gray-800 cursor-pointer text-left"
                     >
@@ -1282,56 +1291,58 @@ export function Navbar({
                 )}
               </div>
 
-              {/* Quick Demo Role Switcher in Drawer */}
-              <div className="pt-2">
-                <p className="px-3 py-1 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
-                  Quick Role Switch
-                </p>
-                <div className="flex gap-1.5 px-3 py-1">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleDemoSwitch('BUYER');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`flex-1 text-[10px] py-1.5 rounded font-semibold transition ${
-                      user?.role === 'BUYER'
-                        ? 'bg-sk-navy text-white shadow-xs'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    Buyer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleDemoSwitch('SELLER');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`flex-1 text-[10px] py-1.5 rounded font-semibold transition ${
-                      user?.role === 'SELLER'
-                        ? 'bg-sk-navy text-white shadow-xs'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    Seller
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      handleDemoSwitch('ADMIN');
-                      setIsMobileMenuOpen(false);
-                    }}
-                    className={`flex-1 text-[10px] py-1.5 rounded font-semibold transition ${
-                      user?.role === 'ADMIN'
-                        ? 'bg-sk-navy text-white shadow-xs'
-                        : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                    }`}
-                  >
-                    Admin
-                  </button>
+              {/* Quick Demo Role Switcher in Drawer (DEV ONLY) */}
+              {import.meta.env.DEV && (
+                <div className="pt-2">
+                  <p className="px-3 py-1 text-[10px] font-bold text-gray-500 uppercase tracking-wider">
+                    Quick Role Switch (Dev Only)
+                  </p>
+                  <div className="flex gap-1.5 px-3 py-1">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDemoSwitch('BUYER');
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`flex-1 text-[10px] py-1.5 rounded font-semibold transition ${
+                        user?.role === 'BUYER'
+                          ? 'bg-sk-navy text-white shadow-xs'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      Buyer
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDemoSwitch('SELLER');
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`flex-1 text-[10px] py-1.5 rounded font-semibold transition ${
+                        user?.role === 'SELLER'
+                          ? 'bg-sk-navy text-white shadow-xs'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      Seller
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleDemoSwitch('ADMIN');
+                        setIsMobileMenuOpen(false);
+                      }}
+                      className={`flex-1 text-[10px] py-1.5 rounded font-semibold transition ${
+                        user?.role === 'ADMIN'
+                          ? 'bg-sk-navy text-white shadow-xs'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      Admin
+                    </button>
+                  </div>
                 </div>
-              </div>
+              )}
 
               {/* Logout Button if Authenticated */}
               {isAuthenticated && (

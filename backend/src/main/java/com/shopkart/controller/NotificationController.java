@@ -1,7 +1,7 @@
 package com.shopkart.controller;
 
 import com.shopkart.common.ApiResponse;
-import com.shopkart.model.Notification;
+import com.shopkart.dto.NotificationDto;
 import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.NotificationService;
 import org.springframework.http.ResponseEntity;
@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * REST controller managing real-time and asynchronous user notifications.
@@ -32,11 +33,14 @@ public class NotificationController {
      * Retrieves all notifications for the authenticated user ordered by creation timestamp.
      *
      * @param principal authenticated user principal
-     * @return response entity containing a list of {@link Notification} entities
+     * @return response entity containing a list of {@link NotificationDto} objects
      */
     @GetMapping
-    public ResponseEntity<ApiResponse<List<Notification>>> getNotifications(@AuthenticationPrincipal UserPrincipal principal) {
-        return ResponseEntity.ok(ApiResponse.ok(notificationService.getUserNotifications(principal.getId())));
+    public ResponseEntity<ApiResponse<List<NotificationDto>>> getNotifications(@AuthenticationPrincipal UserPrincipal principal) {
+        List<NotificationDto> dtos = notificationService.getUserNotifications(principal.getId()).stream()
+                .map(NotificationDto::fromEntity)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.ok(dtos));
     }
 
     /**

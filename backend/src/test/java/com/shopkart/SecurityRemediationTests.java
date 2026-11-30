@@ -1,12 +1,13 @@
 package com.shopkart;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
 import com.shopkart.dto.PaymentVerificationRequest;
 import com.shopkart.dto.RegisterRequest;
 import com.shopkart.dto.ReviewCreateRequest;
 import com.shopkart.dto.ReviewDto;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import com.shopkart.security.JwtUtils;
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,6 +39,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 public class SecurityRemediationTests {
 
     @Autowired
@@ -251,7 +254,7 @@ public class SecurityRemediationTests {
     @Test
     @DisplayName("5. GlobalExceptionHandler sanitizes generic unhandled exceptions (CWE-209) and properly handles payload parse errors")
     void testGlobalExceptionHandlerSanitization() throws Exception {
-        com.shopkart.common.GlobalExceptionHandler handler = new com.shopkart.common.GlobalExceptionHandler();
+        com.shopkart.exception.GlobalExceptionHandler handler = new com.shopkart.exception.GlobalExceptionHandler();
         org.springframework.http.ResponseEntity<com.shopkart.common.ApiResponse<Void>> response =
                 handler.handleGeneralException(new RuntimeException("Sensitive database credentials or internal stack details"));
         assertEquals(500, response.getStatusCode().value());

@@ -14,6 +14,13 @@ public class WebMvcConfig implements WebMvcConfigurer {
     @Value("${upload.dir:uploads}")
     private String uploadDir;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStorageProperties(com.shopkart.config.properties.StorageProperties storageProperties) {
+        if (storageProperties != null && storageProperties.getDir() != null) {
+            this.uploadDir = storageProperties.getDir();
+        }
+    }
+
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();

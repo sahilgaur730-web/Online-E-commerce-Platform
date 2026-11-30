@@ -1,7 +1,7 @@
 package com.shopkart.service;
 
-import com.shopkart.common.ResourceNotFoundException;
-import com.shopkart.model.Category;
+import com.shopkart.exception.ResourceNotFoundException;
+import com.shopkart.entity.Category;
 import com.shopkart.repository.CategoryRepository;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;

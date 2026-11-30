@@ -1,6 +1,6 @@
 package com.shopkart.service;
 
-import com.shopkart.model.AuditLog;
+import com.shopkart.entity.AuditLog;
 import com.shopkart.repository.AuditLogRepository;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;

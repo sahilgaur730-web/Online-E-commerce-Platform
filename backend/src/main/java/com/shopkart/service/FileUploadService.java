@@ -1,6 +1,6 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -36,6 +36,13 @@ public class FileUploadService {
         this.auditService = auditService;
     }
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setStorageProperties(com.shopkart.config.properties.StorageProperties storageProperties) {
+        if (storageProperties != null && storageProperties.getDir() != null) {
+            this.uploadDir = storageProperties.getDir();
+        }
+    }
+
     public Map<String, Object> uploadFile(MultipartFile file, String uploaderEmail) {
         if (file == null || file.isEmpty()) {
             throw new BadRequestException("Uploaded file cannot be empty");
@@ -50,6 +57,20 @@ public class FileUploadService {
         if (contentType == null || (!contentType.startsWith("image/") &&
                 !contentType.equals("application/octet-stream"))) {
             throw new BadRequestException("Only image files (JPEG, PNG, WEBP, GIF) are allowed");
+        }
+
+        // Validate image magic bytes when octet-stream to prevent arbitrary binaries
+        if ("application/octet-stream".equals(contentType)) {
+            try {
+                byte[] header = file.getInputStream().readNBytes(12);
+                if (!isValidImageMagicBytes(header)) {
+                    throw new BadRequestException("File content signature does not match a valid image format");
+                }
+            } catch (BadRequestException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                throw new BadRequestException("Could not verify file integrity: " + ex.getMessage());
+            }
         }
 
         String originalFilename = file.getOriginalFilename();
@@ -102,5 +123,18 @@ public class FileUploadService {
             log.error("Failed to store uploaded file: {}", ex.getMessage(), ex);
             throw new BadRequestException("Could not store image: " + ex.getMessage());
         }
+    }
+
+    private static boolean isValidImageMagicBytes(byte[] header) {
+        if (header == null || header.length < 4) return false;
+        // JPEG: FF D8 FF
+        if ((header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF) return true;
+        // PNG: 89 50 4E 47
+        if ((header[0] & 0xFF) == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47) return true;
+        // GIF: 47 49 46 38 ('GIF8')
+        if (header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x48) return true;
+        // WEBP: RIFF (first 4 bytes 52 49 46 46)
+        if (header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46) return true;
+        return false;
     }
 }

@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
 import { Star, Heart, ShoppingCart, Check, ShieldCheck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
 
 export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWishlisted }) {
   const { addToCart } = useCart();
+  const toast = useToast();
   const [added, setAdded] = useState(false);
   const [loadingAdd, setLoadingAdd] = useState(false);
 
@@ -13,9 +15,10 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
       setLoadingAdd(true);
       await addToCart(product, 1);
       setAdded(true);
+      toast.success(`Added ${product.title} to cart!`);
       setTimeout(() => setAdded(false), 2000);
     } catch (err) {
-      alert(err.message || 'Failed to add to cart');
+      toast.error(err.message || 'Failed to add to cart');
     } finally {
       setLoadingAdd(false);
     }

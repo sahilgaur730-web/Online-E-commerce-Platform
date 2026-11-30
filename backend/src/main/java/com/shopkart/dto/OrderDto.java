@@ -19,6 +19,7 @@ public class OrderDto implements Serializable {
     private BigDecimal totalAmount;
     private BigDecimal discountAmount;
     private BigDecimal deliveryFee;
+    private BigDecimal taxAmount;
     private BigDecimal finalAmount;
     private String paymentMethod;
     private PaymentStatus paymentStatus;
@@ -97,6 +98,14 @@ public class OrderDto implements Serializable {
 
     public void setDeliveryFee(BigDecimal deliveryFee) {
         this.deliveryFee = deliveryFee;
+    }
+
+    public BigDecimal getTaxAmount() {
+        return taxAmount;
+    }
+
+    public void setTaxAmount(BigDecimal taxAmount) {
+        this.taxAmount = taxAmount;
     }
 
     public BigDecimal getFinalAmount() {

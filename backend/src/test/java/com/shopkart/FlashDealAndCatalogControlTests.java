@@ -4,7 +4,7 @@ import com.shopkart.dto.ActiveDealsResponseDto;
 import com.shopkart.dto.FlashDealCreateRequest;
 import com.shopkart.dto.FlashDealDto;
 import com.shopkart.dto.ProductDto;
-import com.shopkart.model.Product;
+import com.shopkart.entity.Product;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.service.FlashDealService;
 import com.shopkart.service.ProductService;
@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -22,6 +23,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@ActiveProfiles("test")
 public class FlashDealAndCatalogControlTests {
 
     @Autowired

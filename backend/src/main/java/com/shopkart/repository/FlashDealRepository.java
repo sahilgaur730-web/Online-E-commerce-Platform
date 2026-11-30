@@ -1,6 +1,6 @@
 package com.shopkart.repository;
 
-import com.shopkart.model.FlashDeal;
+import com.shopkart.entity.FlashDeal;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;

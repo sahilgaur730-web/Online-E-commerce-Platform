@@ -9,12 +9,13 @@ import java.time.LocalDateTime;
 
 /**
  * Normalized JPA entity representing a payment transaction record.
- * Supports idempotency tracking, gateway reconciliation, and payment auditing.
+ * Supports idempotency tracking, gateway order mapping, reconciliation, and payment auditing.
  */
 @Entity
 @Table(name = "payment_transactions", indexes = {
     @Index(name = "idx_pt_idempotency", columnList = "idempotency_key"),
-    @Index(name = "idx_pt_order", columnList = "order_id")
+    @Index(name = "idx_pt_order", columnList = "order_id"),
+    @Index(name = "idx_pt_gateway_order", columnList = "gateway_order_id")
 })
 public class PaymentTransaction {
 
@@ -39,6 +40,9 @@ public class PaymentTransaction {
 
     @Column(name = "currency", length = 10)
     private String currency = "INR";
+
+    @Column(name = "gateway_order_id")
+    private String gatewayOrderId;
 
     @Column(name = "gateway_transaction_id")
     private String gatewayTransactionId;
@@ -140,6 +144,14 @@ public class PaymentTransaction {
 
     public void setCurrency(String currency) {
         this.currency = currency;
+    }
+
+    public String getGatewayOrderId() {
+        return gatewayOrderId;
+    }
+
+    public void setGatewayOrderId(String gatewayOrderId) {
+        this.gatewayOrderId = gatewayOrderId;
     }
 
     public String getGatewayTransactionId() {

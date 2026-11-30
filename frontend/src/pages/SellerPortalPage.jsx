@@ -253,12 +253,16 @@ export function SellerPortalPage({ onViewProduct }) {
         <p className="text-xs text-slate-600 mb-6 leading-relaxed">
           Access to merchant inventory dashboards, stock alerts, package dispatch, and sales analytics requires a registered seller account.
         </p>
-        <button
-          onClick={() => loginDemo('SELLER')}
-          className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-lg shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
-        >
-          Sign in as Demo Seller
-        </button>
+        {import.meta.env.DEV ? (
+          <button
+            onClick={() => loginDemo('SELLER')}
+            className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-lg shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
+          >
+            Sign in as Demo Seller (Dev Only)
+          </button>
+        ) : (
+          <p className="text-xs text-slate-500 font-medium">Please sign in with your registered seller account using the Login button in the top navigation.</p>
+        )}
       </div>
     );
   }
@@ -274,12 +278,16 @@ export function SellerPortalPage({ onViewProduct }) {
         <p className="text-[11px] text-slate-500 mb-6">
           To manage product inventory, view sales performance, and handle order fulfillments, please activate a seller account.
         </p>
-        <button
-          onClick={() => loginDemo('SELLER')}
-          className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-lg shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
-        >
-          Switch to Seller Account
-        </button>
+        {import.meta.env.DEV ? (
+          <button
+            onClick={() => loginDemo('SELLER')}
+            className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-lg shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
+          >
+            Switch to Seller Account (Dev Only)
+          </button>
+        ) : (
+          <p className="text-xs text-slate-500 font-medium">Please sign out and sign in with an authorized seller account.</p>
+        )}
       </div>
     );
   }

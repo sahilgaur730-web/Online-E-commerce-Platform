@@ -66,7 +66,7 @@ public class RegisterRequest {
 
     public void setRole(Role role) {
         if (role == Role.ADMIN) {
-            throw new com.shopkart.common.BadRequestException("Registration as ADMIN is not permitted");
+            throw new com.shopkart.exception.BadRequestException("Registration as ADMIN is not permitted");
         }
         this.role = (role != null) ? role : Role.BUYER;
     }

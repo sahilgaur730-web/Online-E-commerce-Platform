@@ -1,12 +1,12 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.AuthResponse;
 import com.shopkart.dto.LoginRequest;
 import com.shopkart.dto.RegisterRequest;
 import com.shopkart.dto.UserProfileDto;
 import com.shopkart.model.Role;
-import com.shopkart.model.User;
+import com.shopkart.entity.User;
 import com.shopkart.repository.UserRepository;
 import com.shopkart.security.JwtUtils;
 import com.shopkart.security.UserPrincipal;

@@ -1,7 +1,8 @@
 package com.shopkart;
 
-import com.shopkart.dto.ApiResponse;
+import com.shopkart.common.ApiResponse;
 import com.shopkart.dto.InvoiceReceiptDTO;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import com.shopkart.security.JwtUtils;
@@ -15,6 +16,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.math.BigDecimal;
@@ -29,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@ActiveProfiles("test")
 public class ConcurrencyAndGenericsTests {
 
     @Autowired

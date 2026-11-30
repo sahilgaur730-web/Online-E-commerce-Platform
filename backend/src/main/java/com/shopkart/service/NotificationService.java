@@ -1,9 +1,10 @@
 package com.shopkart.service;
 
-import com.shopkart.model.Notification;
-import com.shopkart.model.User;
+import com.shopkart.entity.Notification;
+import com.shopkart.entity.User;
 import com.shopkart.repository.NotificationRepository;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 
@@ -16,6 +17,7 @@ public class NotificationService {
         this.notificationRepository = notificationRepository;
     }
 
+    @Transactional
     public Notification notifyUser(User user, String title, String message, String type) {
         Notification notification = new Notification(user, title, message, type);
         return notificationRepository.save(notification);
@@ -29,6 +31,7 @@ public class NotificationService {
         return notificationRepository.countByUserIdAndIsReadFalse(userId);
     }
 
+    @Transactional
     public void markAsRead(Long notificationId, Long userId) {
         notificationRepository.findById(notificationId).ifPresent(n -> {
             if (n.getUser().getId().equals(userId)) {
@@ -38,6 +41,7 @@ public class NotificationService {
         });
     }
 
+    @Transactional
     public void markAllAsRead(Long userId) {
         List<Notification> list = notificationRepository.findByUserIdOrderByCreatedAtDesc(userId);
         for (Notification n : list) {

@@ -1,6 +1,6 @@
 package com.shopkart;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.*;
 import com.shopkart.model.Role;
 import com.shopkart.service.AuthService;
@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.data.domain.Page;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -20,6 +21,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@ActiveProfiles("test")
 public class AuthAndCatalogTests {
 
     @Autowired

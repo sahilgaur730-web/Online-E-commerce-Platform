@@ -1,10 +1,10 @@
 package com.shopkart.security;
 
+import com.shopkart.config.properties.JwtProperties;
 import io.jsonwebtoken.*;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.SecretKey;
@@ -19,11 +19,13 @@ public class JwtUtils {
     private final SecretKey key;
     private final long expirationMs;
 
-    public JwtUtils(
-            @Value("${jwt.secret}") String secret,
-            @Value("${jwt.expirationMs:86400000}") long expirationMs) {
+    public JwtUtils(JwtProperties jwtProperties) {
+        String secret = jwtProperties.getSecret();
+        if (secret == null || secret.trim().length() < 32) {
+            throw new IllegalStateException("JWT signing key must be at least 32 characters (256-bit) and non-whitespace");
+        }
         this.key = Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
-        this.expirationMs = expirationMs;
+        this.expirationMs = jwtProperties.getExpirationMs();
     }
 
     public String generateToken(UserPrincipal userPrincipal) {

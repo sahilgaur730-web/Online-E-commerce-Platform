@@ -1,4 +1,4 @@
-name: Java CI with Maven
+name: ShopKart CI/CD Pipeline
 
 on:
   push:
@@ -7,8 +7,8 @@ on:
     branches: [ "main" ]
 
 jobs:
-  build-and-test:
-    name: build-and-test
+  backend-tests:
+    name: Backend Test Suite
     runs-on: ubuntu-latest
 
     steps:
@@ -34,14 +34,40 @@ jobs:
           chmod +x ./mvnw
           if [ -f "./backend/mvnw" ]; then chmod +x ./backend/mvnw; fi
 
-      - name: Build and run test suite
-        run: ./mvnw -B clean test --file backend/pom.xml
-        env:
-          JWT_SECRET: "c2hvcGthcnQtY2ktYnVpbGQtdGVzdC1qd3Qtc2VjcmV0LWtleS0yNTZiaXRzLWtleSE="
-          PAYMENT_SANDBOX_KEY: "rzp_test_ci_dummy_key"
-          PAYMENT_SANDBOX_SECRET: "ci_dummy_secret"
-          PAYMENT_WEBHOOK_SECRET: "ci_dummy_webhook_secret"
-          DB_URL: "jdbc:h2:mem:citestdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL"
-          DB_USERNAME: "sa"
-          DB_PASSWORD: ""
-          SPRING_PROFILES_ACTIVE: "test"
+      - name: Build, Checkstyle and Verify Backend
+        working-directory: backend
+        run: ./mvnw -B clean verify
+
+  frontend-build:
+    name: Frontend Lint, Challenge Tests & Vite Build
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Frontend Dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run Frontend Lint Verification
+        working-directory: frontend
+        run: npm run lint
+
+      - name: Run Frontend Challenge Tests
+        working-directory: frontend
+        run: |
+          node src/test/CheckoutChallenge.test.mjs
+          node src/test/CheckoutRenderChallenge.test.mjs
+          node src/test/M3EmpiricalVerification.test.mjs
+
+      - name: Build Frontend (Vite)
+        working-directory: frontend
+        run: npm run build

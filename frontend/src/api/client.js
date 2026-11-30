@@ -1,6 +1,17 @@
 // API client connecting to Spring Boot backend
 const BASE_URL = '/api';
 
+export function generateUuid() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 function getHeaders() {
   const headers = {
     'Content-Type': 'application/json',
@@ -14,23 +25,52 @@ function getHeaders() {
 
 export async function apiRequest(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`;
+  const timeoutMs = options.timeout || 15000;
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+
   const config = {
     ...options,
+    signal: options.signal || controller.signal,
     headers: {
       ...getHeaders(),
       ...(options.headers || {}),
     },
   };
 
-  const response = await fetch(url, config);
-  const data = await response.json().catch(() => null);
+  try {
+    const response = await fetch(url, config);
+    clearTimeout(timeoutId);
 
-  if (!response.ok) {
-    const errorMsg = data?.message || `Request failed with status ${response.status}`;
-    throw new Error(errorMsg);
+    // Centralized 401 handling for expired or revoked JWT sessions
+    if (response.status === 401 && !endpoint.includes('/auth/login')) {
+      localStorage.removeItem('shopkart_token');
+      localStorage.removeItem('shopkart_user');
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new CustomEvent('shopkart:auth_expired'));
+      }
+    }
+
+    const data = await response.json().catch(() => null);
+
+    if (!response.ok) {
+      const errorMsg = data?.message || `Request failed with status ${response.status}`;
+      const err = new Error(errorMsg);
+      err.status = response.status;
+      err.data = data;
+      throw err;
+    }
+
+    return data?.data !== undefined ? data.data : data;
+  } catch (error) {
+    clearTimeout(timeoutId);
+    if (error.name === 'AbortError') {
+      const timeoutErr = new Error(`Request timed out after ${timeoutMs / 1000}s. Please check your connection.`);
+      timeoutErr.status = 408;
+      throw timeoutErr;
+    }
+    throw error;
   }
-
-  return data?.data !== undefined ? data.data : data;
 }
 
 export const api = {
@@ -93,9 +133,12 @@ export const api = {
   // Orders
   getOrders: () => apiRequest('/orders'),
   getOrderById: (id) => apiRequest(`/orders/${id}`),
-  createOrder: (addressId, paymentMethod) =>
+  createOrder: (addressId, paymentMethod, idempotencyKey = generateUuid()) =>
     apiRequest('/orders', {
       method: 'POST',
+      headers: {
+        'Idempotency-Key': idempotencyKey || generateUuid(),
+      },
       body: JSON.stringify({ addressId, paymentMethod }),
     }),
   cancelOrder: (id, reason) =>
@@ -115,10 +158,26 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ orderId, paymentMethod }),
     }),
-  verifyPayment: (orderId, transactionId, success = true, signature = null) =>
+  verifyPayment: (
+    orderId,
+    transactionId,
+    signature = null,
+    idempotencyKey = generateUuid(),
+    gatewayOrderId = null,
+    paymentMethod = null
+  ) =>
     apiRequest('/payments/verify', {
       method: 'POST',
-      body: JSON.stringify({ orderId, transactionId, success, signature }),
+      headers: {
+        'Idempotency-Key': idempotencyKey || generateUuid(),
+      },
+      body: JSON.stringify({
+        orderId,
+        transactionId,
+        signature,
+        gatewayOrderId,
+        ...(paymentMethod ? { paymentMethod } : {}),
+      }),
     }),
 
   // Addresses

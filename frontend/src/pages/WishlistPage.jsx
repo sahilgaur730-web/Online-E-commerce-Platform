@@ -1,12 +1,14 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
+import { useToast } from '../context/ToastContext';
 import { Heart, Trash2, ShoppingCart } from 'lucide-react';
 
 export function WishlistPage({ onSelectProduct, onContinueShopping }) {
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const { addToCart } = useCart();
+  const toast = useToast();
 
   const loadWishlist = useCallback(async () => {
     try {
@@ -28,8 +30,9 @@ export function WishlistPage({ onSelectProduct, onContinueShopping }) {
     try {
       await api.toggleWishlist(productId);
       loadWishlist();
+      toast.info('Item removed from Wishlist');
     } catch (e) {
-      alert(e.message);
+      toast.error(e.message || 'Failed to remove from wishlist');
     }
   };
 
@@ -38,9 +41,9 @@ export function WishlistPage({ onSelectProduct, onContinueShopping }) {
       await addToCart(product, 1);
       await api.toggleWishlist(product.id);
       loadWishlist();
-      alert('Moved item to Cart!');
+      toast.success('Moved item to Cart!');
     } catch (e) {
-      alert(e.message);
+      toast.error(e.message || 'Failed to move to cart');
     }
   };
 

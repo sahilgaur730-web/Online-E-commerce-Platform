@@ -1,13 +1,13 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
-import com.shopkart.common.ResourceNotFoundException;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.AddToCartRequest;
 import com.shopkart.dto.CartItemDto;
 import com.shopkart.dto.CartSummaryDto;
-import com.shopkart.model.CartItem;
-import com.shopkart.model.Product;
-import com.shopkart.model.User;
+import com.shopkart.entity.CartItem;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
 import com.shopkart.repository.CartItemRepository;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.repository.UserRepository;
@@ -23,7 +23,7 @@ import java.util.List;
  * Business service managing user shopping carts, stock validation, and checkout price calculations.
  * <p>
  * Computes original item totals, promotional discount deductions, dynamic delivery fees
- * (free over ₹500 threshold), and validates quantities against current warehouse stock.
+ * (free over â‚¹500 threshold), and validates quantities against current warehouse stock.
  * </p>
  */
 @Service
@@ -90,7 +90,7 @@ public class CartService {
             discountTotal = BigDecimal.ZERO;
         }
 
-        // Standard delivery rule: Free over ₹500, else ₹40
+        // Standard delivery rule: Free over â‚¹500, else â‚¹40
         BigDecimal deliveryFee = BigDecimal.ZERO;
         if (finalTotal.compareTo(BigDecimal.ZERO) > 0 && finalTotal.compareTo(BigDecimal.valueOf(500)) < 0) {
             deliveryFee = BigDecimal.valueOf(40);

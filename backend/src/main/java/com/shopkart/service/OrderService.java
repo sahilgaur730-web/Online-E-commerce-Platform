@@ -1,8 +1,9 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
-import com.shopkart.common.ResourceNotFoundException;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.*;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +13,17 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.*;
 import java.util.stream.Collectors;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Core business service managing order lifecycles, checkout workflows, inventory deduction,
@@ -41,7 +50,31 @@ public class OrderService {
     private final FlashDealService flashDealService;
     private final AsyncInvoiceGeneratorService asyncInvoiceGeneratorService;
     private final IdempotencyService idempotencyService;
+    private final PaymentTransactionRepository paymentTransactionRepository;
+    private final PlatformTransactionManager transactionManager;
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(OrderService.class);
+
+    @Value("${shopkart.pricing.tax-rate:0.18}")
+    private BigDecimal taxRate = new BigDecimal("0.18");
+
+    @Value("${shopkart.pricing.tax-inclusive:true}")
+    private boolean taxInclusive = true;
+
+    @Value("${shopkart.orders.pending-timeout-minutes:15}")
+    private long pendingTimeoutMinutes = 15;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setShopkartProperties(com.shopkart.config.properties.ShopkartProperties shopkartProperties) {
+        if (shopkartProperties != null) {
+            if (shopkartProperties.getPricing() != null) {
+                this.taxRate = BigDecimal.valueOf(shopkartProperties.getPricing().getTaxRate());
+                this.taxInclusive = shopkartProperties.getPricing().isTaxInclusive();
+            }
+            if (shopkartProperties.getOrders() != null) {
+                this.pendingTimeoutMinutes = shopkartProperties.getOrders().getPendingTimeoutMinutes();
+            }
+        }
+    }
 
     public OrderService(
             OrderRepository orderRepository,
@@ -58,7 +91,48 @@ public class OrderService {
             AsyncInvoiceGeneratorService asyncInvoiceGeneratorService) {
         this(orderRepository, orderItemRepository, orderTrackingRepository, subOrderRepository,
              cartItemRepository, addressRepository, userRepository, inventoryService,
-             notificationService, auditService, flashDealService, asyncInvoiceGeneratorService, null);
+             notificationService, auditService, flashDealService, asyncInvoiceGeneratorService, null, null, null);
+    }
+
+    public OrderService(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderTrackingRepository orderTrackingRepository,
+            SubOrderRepository subOrderRepository,
+            CartItemRepository cartItemRepository,
+            AddressRepository addressRepository,
+            UserRepository userRepository,
+            InventoryService inventoryService,
+            NotificationService notificationService,
+            AuditService auditService,
+            FlashDealService flashDealService,
+            AsyncInvoiceGeneratorService asyncInvoiceGeneratorService,
+            IdempotencyService idempotencyService) {
+        this(orderRepository, orderItemRepository, orderTrackingRepository, subOrderRepository,
+             cartItemRepository, addressRepository, userRepository, inventoryService,
+             notificationService, auditService, flashDealService, asyncInvoiceGeneratorService,
+             idempotencyService, null, null);
+    }
+
+    public OrderService(
+            OrderRepository orderRepository,
+            OrderItemRepository orderItemRepository,
+            OrderTrackingRepository orderTrackingRepository,
+            SubOrderRepository subOrderRepository,
+            CartItemRepository cartItemRepository,
+            AddressRepository addressRepository,
+            UserRepository userRepository,
+            InventoryService inventoryService,
+            NotificationService notificationService,
+            AuditService auditService,
+            FlashDealService flashDealService,
+            AsyncInvoiceGeneratorService asyncInvoiceGeneratorService,
+            IdempotencyService idempotencyService,
+            PaymentTransactionRepository paymentTransactionRepository) {
+        this(orderRepository, orderItemRepository, orderTrackingRepository, subOrderRepository,
+             cartItemRepository, addressRepository, userRepository, inventoryService,
+             notificationService, auditService, flashDealService, asyncInvoiceGeneratorService,
+             idempotencyService, paymentTransactionRepository, null);
     }
 
     @Autowired
@@ -75,7 +149,9 @@ public class OrderService {
             AuditService auditService,
             FlashDealService flashDealService,
             AsyncInvoiceGeneratorService asyncInvoiceGeneratorService,
-            IdempotencyService idempotencyService) {
+            IdempotencyService idempotencyService,
+            PaymentTransactionRepository paymentTransactionRepository,
+            PlatformTransactionManager transactionManager) {
         this.orderRepository = orderRepository;
         this.orderItemRepository = orderItemRepository;
         this.orderTrackingRepository = orderTrackingRepository;
@@ -89,34 +165,82 @@ public class OrderService {
         this.flashDealService = flashDealService;
         this.asyncInvoiceGeneratorService = asyncInvoiceGeneratorService;
         this.idempotencyService = idempotencyService;
+        this.paymentTransactionRepository = paymentTransactionRepository;
+        this.transactionManager = transactionManager;
     }
 
     /**
      * Executes the checkout conversion workflow converting active cart items into a confirmed order.
      * <p>
      * Enforces transactional integrity: rolls back all operations if inventory deduction fails.
-     * Checks idempotency key to prevent duplicate order generation.
-     * Splits products across vendors into discrete {@link SubOrder} packages.
+     * Checks idempotency key to prevent duplicate order generation and safely resolves concurrent
+     * same-key retries. Splits products across vendors into discrete {@link SubOrder} packages.
      * </p>
      *
      * @param userId buyer user ID
      * @param req order creation request containing shipping address ID and payment method
      * @return generated or cached {@link OrderDto}
      */
-    @Transactional(rollbackFor = Exception.class)
     public OrderDto createOrder(Long userId, CreateOrderRequest req) {
-        // Idempotency check: return cached order if duplicate request detected
-        if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank() && idempotencyService != null) {
-            Optional<OrderDto> existing = idempotencyService.getExistingOrder(userId, req.getIdempotencyKey());
+        String idemKey = req.getIdempotencyKey();
+        boolean hasIdemKey = idemKey != null && !idemKey.isBlank() && idempotencyService != null;
+
+        if (hasIdemKey) {
+            Optional<OrderDto> existing = idempotencyService.getExistingOrder(userId, idemKey);
             if (existing.isPresent()) {
                 log.info("Idempotent order match found for key [{}] user [{}], returning cached order [{}]",
-                        req.getIdempotencyKey(), userId, existing.get().getOrderNumber());
+                        idemKey, userId, existing.get().getOrderNumber());
                 return existing.get();
             }
         }
 
-        User buyer = userRepository.findById(userId)
+        if (TransactionSynchronizationManager.isActualTransactionActive() || transactionManager == null) {
+            return executeCreateOrder(userId, req);
+        }
+
+        try {
+            TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+            return txTemplate.execute(status -> executeCreateOrder(userId, req));
+        } catch (DataIntegrityViolationException | ObjectOptimisticLockingFailureException ex) {
+            if (hasIdemKey) {
+                Optional<OrderDto> raced = awaitExistingOrder(userId, idemKey);
+                if (raced.isPresent()) {
+                    log.info("Resolved concurrent idempotent order race for key [{}] user [{}]", idemKey, userId);
+                    return raced.get();
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private Optional<OrderDto> awaitExistingOrder(Long userId, String idemKey) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            Optional<OrderDto> existing = idempotencyService.getExistingOrder(userId, idemKey);
+            if (existing.isPresent()) {
+                return existing;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return idempotencyService.getExistingOrder(userId, idemKey);
+    }
+
+    private OrderDto executeCreateOrder(Long userId, CreateOrderRequest req) {
+        User buyer = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
+
+        if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank() && idempotencyService != null) {
+            Optional<OrderDto> existing = idempotencyService.getExistingOrder(userId, req.getIdempotencyKey());
+            if (existing.isPresent()) {
+                log.info("Idempotent order match found under lock for key [{}] user [{}], returning cached order [{}]",
+                        req.getIdempotencyKey(), userId, existing.get().getOrderNumber());
+                return existing.get();
+            }
+        }
 
         List<CartItem> cartItems = validateAndFetchCart(userId);
         Address address = validateAndFetchAddress(req.getAddressId(), userId);
@@ -161,27 +285,39 @@ public class OrderService {
     }
 
     private void deductInventoryForCart(List<CartItem> cartItems) {
-        for (CartItem cartItem : cartItems) {
+        // Deterministically sort cart items by product ID in ascending order to prevent deadlocks
+        // when concurrent checkout transactions touch overlapping sets of products.
+        List<CartItem> sortedItems = new ArrayList<>(cartItems);
+        sortedItems.sort(Comparator.comparing(item -> item.getProduct().getId()));
+        for (CartItem cartItem : sortedItems) {
             inventoryService.deductStock(cartItem.getProduct().getId(), cartItem.getQuantity());
             flashDealService.recordPurchase(cartItem.getProduct().getId(), cartItem.getQuantity());
         }
     }
 
-    private static class OrderPricing {
-        final BigDecimal originalTotal;
-        final BigDecimal discountTotal;
-        final BigDecimal deliveryFee;
-        final BigDecimal finalTotal;
+    public static class OrderPricing {
+        public final BigDecimal originalTotal;
+        public final BigDecimal discountTotal;
+        public final BigDecimal deliveryFee;
+        public final BigDecimal taxAmount;
+        public final BigDecimal finalTotal;
 
-        OrderPricing(BigDecimal originalTotal, BigDecimal discountTotal, BigDecimal deliveryFee, BigDecimal finalTotal) {
+        OrderPricing(BigDecimal originalTotal, BigDecimal discountTotal, BigDecimal deliveryFee,
+                     BigDecimal taxAmount, BigDecimal finalTotal) {
             this.originalTotal = originalTotal;
             this.discountTotal = discountTotal;
             this.deliveryFee = deliveryFee;
+            this.taxAmount = taxAmount;
             this.finalTotal = finalTotal;
         }
     }
 
-    private OrderPricing calculateOrderPricing(List<CartItem> cartItems) {
+    public OrderPricing calculateOrderPricing(List<CartItem> cartItems) {
+        if (cartItems == null || cartItems.isEmpty()) {
+            BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            return new OrderPricing(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, zero, BigDecimal.ZERO);
+        }
+
         BigDecimal originalTotal = BigDecimal.ZERO;
         BigDecimal finalSubtotal = BigDecimal.ZERO;
 
@@ -198,12 +334,28 @@ public class OrderService {
         }
 
         BigDecimal deliveryFee = BigDecimal.ZERO;
-        if (finalSubtotal.compareTo(BigDecimal.valueOf(500)) < 0) {
+        if (finalSubtotal.compareTo(BigDecimal.ZERO) > 0 && finalSubtotal.compareTo(BigDecimal.valueOf(500)) < 0) {
             deliveryFee = BigDecimal.valueOf(40);
         }
 
-        BigDecimal finalTotal = finalSubtotal.add(deliveryFee);
-        return new OrderPricing(originalTotal, discountTotal, deliveryFee, finalTotal);
+        BigDecimal effectiveRate = (taxRate != null && taxRate.compareTo(BigDecimal.ZERO) > 0)
+                ? taxRate
+                : BigDecimal.ZERO;
+        BigDecimal taxAmount;
+        BigDecimal finalTotal;
+        if (effectiveRate.compareTo(BigDecimal.ZERO) == 0) {
+            taxAmount = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            finalTotal = finalSubtotal.add(deliveryFee);
+        } else if (taxInclusive) {
+            BigDecimal divisor = BigDecimal.ONE.add(effectiveRate);
+            taxAmount = finalSubtotal.multiply(effectiveRate).divide(divisor, 2, RoundingMode.HALF_UP);
+            finalTotal = finalSubtotal.add(deliveryFee);
+        } else {
+            taxAmount = finalSubtotal.multiply(effectiveRate).setScale(2, RoundingMode.HALF_UP);
+            finalTotal = finalSubtotal.add(deliveryFee).add(taxAmount);
+        }
+
+        return new OrderPricing(originalTotal, discountTotal, deliveryFee, taxAmount, finalTotal);
     }
 
     private Order buildAndSaveOrder(User buyer, Address address, CreateOrderRequest req, OrderPricing pricing) {
@@ -216,6 +368,7 @@ public class OrderService {
         order.setTotalAmount(pricing.originalTotal);
         order.setDiscountAmount(pricing.discountTotal);
         order.setDeliveryFee(pricing.deliveryFee);
+        order.setTaxAmount(pricing.taxAmount);
         order.setFinalAmount(pricing.finalTotal);
         order.setPaymentMethod(req.getPaymentMethod().toUpperCase());
         order.setPaymentStatus(PaymentStatus.PENDING);
@@ -319,11 +472,11 @@ public class OrderService {
         notificationService.notifyUser(
                 buyer,
                 "Order Placed Successfully",
-                "Your order " + savedOrder.getOrderNumber() + " for ₹" + savedOrder.getFinalAmount() + " has been placed.",
+                "Your order " + savedOrder.getOrderNumber() + " for â‚¹" + savedOrder.getFinalAmount() + " has been placed.",
                 "ORDER"
         );
         auditService.log("ORDER_PLACED", buyer.getEmail(),
-                "Placed order " + savedOrder.getOrderNumber() + " total ₹" + savedOrder.getFinalAmount(),
+                "Placed order " + savedOrder.getOrderNumber() + " total â‚¹" + savedOrder.getFinalAmount(),
                 "ORDER", savedOrder.getId());
     }
 
@@ -344,18 +497,33 @@ public class OrderService {
      *
      * @param orderId order primary key ID
      * @param userId requesting user ID
-     * @param hasPrivileges true if requester has ADMIN or SELLER role
+     * @param isAdmin true if requester has ADMIN role
+     * @param isSeller true if requester has SELLER role
      * @return {@link OrderDto}
      */
-    public OrderDto getOrderById(Long orderId, Long userId, boolean hasPrivileges) {
+    public OrderDto getOrderById(Long orderId, Long userId, boolean isAdmin, boolean isSeller) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
-        if (!hasPrivileges && !order.getBuyer().getId().equals(userId)) {
-            throw new BadRequestException("Unauthorized access to this order");
+        if (isAdmin || order.getBuyer().getId().equals(userId)) {
+            return toDto(order);
         }
 
-        return toDto(order);
+        if (isSeller) {
+            boolean containsSellerItems = order.getItems().stream()
+                    .anyMatch(item -> item.getProduct() != null
+                            && item.getProduct().getSeller() != null
+                            && item.getProduct().getSeller().getId().equals(userId));
+            if (containsSellerItems) {
+                return toDto(order);
+            }
+        }
+
+        throw new BadRequestException("Unauthorized access to this order");
+    }
+
+    public OrderDto getOrderById(Long orderId, Long userId, boolean hasPrivileges) {
+        return getOrderById(orderId, userId, hasPrivileges, false);
     }
 
     /**
@@ -387,20 +555,35 @@ public class OrderService {
      *
      * @param orderId master order ID
      * @param userId requesting user ID
-     * @param hasPrivileges true if admin or seller
+     * @param isAdmin true if admin
+     * @param isSeller true if seller
      * @return list of {@link SubOrderDto}
      */
-    public List<SubOrderDto> getSubOrdersByOrderId(Long orderId, Long userId, boolean hasPrivileges) {
+    public List<SubOrderDto> getSubOrdersByOrderId(Long orderId, Long userId, boolean isAdmin, boolean isSeller) {
         Order order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
-        if (!hasPrivileges && !order.getBuyer().getId().equals(userId)) {
-            throw new BadRequestException("Unauthorized access to sub-orders");
+        if (isAdmin || order.getBuyer().getId().equals(userId)) {
+            return subOrderRepository.findByOrderIdOrderByCreatedAtAsc(orderId).stream()
+                    .map(this::toSubOrderDto)
+                    .collect(Collectors.toList());
         }
 
-        return subOrderRepository.findByOrderIdOrderByCreatedAtAsc(orderId).stream()
-                .map(this::toSubOrderDto)
-                .collect(Collectors.toList());
+        if (isSeller) {
+            List<SubOrderDto> sellerSubOrders = subOrderRepository.findByOrderIdOrderByCreatedAtAsc(orderId).stream()
+                    .filter(so -> so.getSeller() != null && so.getSeller().getId().equals(userId))
+                    .map(this::toSubOrderDto)
+                    .collect(Collectors.toList());
+            if (!sellerSubOrders.isEmpty()) {
+                return sellerSubOrders;
+            }
+        }
+
+        throw new BadRequestException("Unauthorized access to sub-orders");
+    }
+
+    public List<SubOrderDto> getSubOrdersByOrderId(Long orderId, Long userId, boolean hasPrivileges) {
+        return getSubOrdersByOrderId(orderId, userId, hasPrivileges, false);
     }
 
     /**
@@ -671,7 +854,7 @@ public class OrderService {
      */
     @Transactional
     public OrderDto cancelOrder(Long orderId, Long userId, String reason, boolean isAdmin) {
-        Order order = orderRepository.findById(orderId)
+        Order order = orderRepository.findByIdForUpdate(orderId)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found: " + orderId));
 
         if (!isAdmin && !order.getBuyer().getId().equals(userId)) {
@@ -802,6 +985,7 @@ public class OrderService {
         dto.setTotalAmount(o.getTotalAmount());
         dto.setDiscountAmount(o.getDiscountAmount());
         dto.setDeliveryFee(o.getDeliveryFee());
+        dto.setTaxAmount(o.getTaxAmount());
         dto.setFinalAmount(o.getFinalAmount());
         dto.setPaymentMethod(o.getPaymentMethod());
         dto.setPaymentStatus(o.getPaymentStatus());
@@ -829,5 +1013,110 @@ public class OrderService {
         )).collect(Collectors.toList()));
 
         return dto;
+    }
+
+    /**
+     * Cancels unpaid non-COD orders that have remained in {@code PLACED} status past the configured
+     * pending payment timeout (default 15 minutes), restoring product inventory and updating sub-orders.
+     * Each order is locked and processed independently to avoid racing with concurrent payment completion.
+     *
+     * @return count of expired orders cancelled
+     */
+    public int cancelExpiredPendingOrders() {
+        LocalDateTime cutoff = LocalDateTime.now().minusMinutes(pendingTimeoutMinutes);
+        List<Long> expiredOrderIds = orderRepository.findExpiredUnpaidOrderIds(
+                OrderStatus.PLACED,
+                List.of(PaymentStatus.PENDING, PaymentStatus.FAILED),
+                cutoff
+        );
+
+        int cancelledCount = 0;
+        String reason = "Payment timeout: order automatically cancelled after " + pendingTimeoutMinutes + " minutes";
+
+        for (Long orderId : expiredOrderIds) {
+            try {
+                boolean cancelled;
+                if (TransactionSynchronizationManager.isActualTransactionActive() || transactionManager == null) {
+                    cancelled = cancelSingleExpiredOrder(orderId, reason);
+                } else {
+                    TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+                    txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                    cancelled = Boolean.TRUE.equals(txTemplate.execute(status -> cancelSingleExpiredOrder(orderId, reason)));
+                }
+                if (cancelled) {
+                    cancelledCount++;
+                }
+            } catch (Exception ex) {
+                log.error("Failed to auto-cancel expired pending order {}: {}", orderId, ex.getMessage(), ex);
+            }
+        }
+
+        if (cancelledCount > 0) {
+            log.info("Auto-cancelled {} expired pending order(s) older than {} minutes", cancelledCount, pendingTimeoutMinutes);
+        }
+        return cancelledCount;
+    }
+
+    private boolean cancelSingleExpiredOrder(Long orderId, String reason) {
+        Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (order == null
+                || order.getOrderStatus() != OrderStatus.PLACED
+                || (order.getPaymentStatus() != PaymentStatus.PENDING && order.getPaymentStatus() != PaymentStatus.FAILED)
+                || "COD".equalsIgnoreCase(order.getPaymentMethod())) {
+            return false;
+        }
+
+        if (order.getItems() != null) {
+            for (OrderItem item : order.getItems()) {
+                if (item.getProduct() != null) {
+                    inventoryService.restoreStock(item.getProduct().getId(), item.getQuantity());
+                }
+            }
+        }
+
+        order.setOrderStatus(OrderStatus.CANCELLED);
+        order.setCancellationReason(reason);
+        order.setUpdatedAt(LocalDateTime.now());
+        orderRepository.save(order);
+
+        List<SubOrder> subOrders = subOrderRepository.findByOrderIdOrderByCreatedAtAsc(order.getId());
+        for (SubOrder so : subOrders) {
+            if (so.getStatus() != OrderStatus.CANCELLED) {
+                so.setStatus(OrderStatus.CANCELLED);
+                so.setCancellationReason(reason);
+                so.setUpdatedAt(LocalDateTime.now());
+            }
+        }
+        if (!subOrders.isEmpty()) {
+            subOrderRepository.saveAll(subOrders);
+        }
+
+        if (paymentTransactionRepository != null) {
+            List<PaymentTransaction> pendingTxns =
+                    paymentTransactionRepository.findByOrderIdAndStatus(order.getId(), PaymentStatus.PENDING);
+            for (PaymentTransaction pt : pendingTxns) {
+                pt.setStatus(PaymentStatus.FAILED);
+                pt.setFailureReason(reason);
+                pt.setUpdatedAt(LocalDateTime.now());
+            }
+            if (!pendingTxns.isEmpty()) {
+                paymentTransactionRepository.saveAll(pendingTxns);
+            }
+        }
+
+        orderTrackingRepository.save(new OrderTracking(order, OrderStatus.CANCELLED, "Order Expired", reason));
+        if (order.getBuyer() != null) {
+            notificationService.notifyUser(
+                    order.getBuyer(),
+                    "Order Expired",
+                    "Your unpaid order " + order.getOrderNumber() + " was automatically cancelled after "
+                            + pendingTimeoutMinutes + " minutes.",
+                    "ORDER"
+            );
+            auditService.log("ORDER_AUTO_CANCELLED", "SYSTEM",
+                    "Auto-cancelled expired order " + order.getOrderNumber() + " after " + pendingTimeoutMinutes + " minutes",
+                    "ORDER", order.getId());
+        }
+        return true;
     }
 }

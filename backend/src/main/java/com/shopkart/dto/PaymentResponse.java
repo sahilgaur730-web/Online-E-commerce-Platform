@@ -14,8 +14,9 @@ public class PaymentResponse implements Serializable {
     private BigDecimal amount;
     private PaymentStatus status;
     private String clientSecret; // For gateway client initialization
-    private String keyId; // Razorpay test key ID
+    private String keyId; // Razorpay key ID
     private String gatewayOrderId; // Razorpay order id (order_xxx)
+    private String mockSignature; // Populated ONLY when payment.mock-enabled=true in dev/test
     private String currency = "INR";
 
     public PaymentResponse() {
@@ -104,6 +105,14 @@ public class PaymentResponse implements Serializable {
 
     public void setGatewayOrderId(String gatewayOrderId) {
         this.gatewayOrderId = gatewayOrderId;
+    }
+
+    public String getMockSignature() {
+        return mockSignature;
+    }
+
+    public void setMockSignature(String mockSignature) {
+        this.mockSignature = mockSignature;
     }
 
     public String getCurrency() {

@@ -1,6 +1,6 @@
 package com.shopkart.security;
 
-import com.shopkart.model.User;
+import com.shopkart.entity.User;
 import com.shopkart.repository.UserRepository;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;

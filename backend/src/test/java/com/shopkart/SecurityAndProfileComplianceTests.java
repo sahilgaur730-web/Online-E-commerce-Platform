@@ -2,7 +2,7 @@ package com.shopkart;
 
 import com.shopkart.init.DataInitializer;
 import com.shopkart.model.Role;
-import com.shopkart.model.User;
+import com.shopkart.entity.User;
 import com.shopkart.repository.UserRepository;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
@@ -219,7 +219,8 @@ public class SecurityAndProfileComplianceTests {
             "REDIS_HOST=localhost",
             "spring.data.redis.host=localhost",
             "jwt.secret=c2hvcGthcnQtcHJvZC1jb21wbGlhbmNlLXRlc3Qtand0LXNlY3JldC0yNTZiaXRzLWtleSE=",
-            "jwt.expirationMs=86400000"
+            "jwt.expirationMs=86400000",
+            "payment.mock-enabled=true"
     })
     class ProductionProfileComplianceTests {
 
@@ -372,6 +373,13 @@ public class SecurityAndProfileComplianceTests {
                     .andExpect(status().isForbidden());
             mockMvc.perform(get("/actuator/health").header("Authorization", "Bearer " + adminToken))
                     .andExpect(status().isForbidden());
+        }
+
+        @Test
+        @DisplayName("Test 6G: Payment mock mode is strictly disabled under prod profile even if payment.mock-enabled=true")
+        void testMockPaymentDisabledInProdProfile() {
+            com.shopkart.service.PaymentService ps = applicationContext.getBean(com.shopkart.service.PaymentService.class);
+            assertFalse(ps.isMockMode(), "Payment mock mode MUST NEVER be active under prod profile");
         }
     }
 

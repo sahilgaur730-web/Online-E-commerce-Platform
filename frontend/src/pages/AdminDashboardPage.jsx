@@ -340,12 +340,16 @@ export function AdminDashboardPage({ onViewOrder }) {
         <p className="text-xs text-gray-600 mb-6 leading-relaxed">
           Access to centralized telemetry, sitewide catalog controls, and deal management requires administrative credentials.
         </p>
-        <button
-          onClick={() => loginDemo('ADMIN')}
-          className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-md shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
-        >
-          Sign in as Demo Admin
-        </button>
+        {import.meta.env.DEV ? (
+          <button
+            onClick={() => loginDemo('ADMIN')}
+            className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-md shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
+          >
+            Sign in as Demo Admin (Dev Only)
+          </button>
+        ) : (
+          <p className="text-xs text-gray-500 font-medium">Please sign in with your administrator credentials using the Login button in the top navigation.</p>
+        )}
       </div>
     );
   }
@@ -361,12 +365,16 @@ export function AdminDashboardPage({ onViewOrder }) {
         <p className="text-[11px] text-gray-500 mb-6">
           Only administrators have authority to access the operations hub and execute platform-wide actions.
         </p>
-        <button
-          onClick={() => loginDemo('ADMIN')}
-          className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-md shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
-        >
-          Switch to Admin Account
-        </button>
+        {import.meta.env.DEV ? (
+          <button
+            onClick={() => loginDemo('ADMIN')}
+            className="px-6 py-2.5 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold rounded-md shadow-xs transition cursor-pointer text-xs uppercase tracking-wide"
+          >
+            Switch to Admin Account (Dev Only)
+          </button>
+        ) : (
+          <p className="text-xs text-gray-500 font-medium">Please sign out and sign in with an authorized administrator account.</p>
+        )}
       </div>
     );
   }

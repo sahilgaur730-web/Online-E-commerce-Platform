@@ -1,25 +1,26 @@
 package com.shopkart.controller;
 
 import com.shopkart.common.ApiResponse;
-import com.shopkart.dto.DashboardStatsDto;
-import com.shopkart.dto.UserProfileDto;
-import com.shopkart.model.AuditLog;
-import com.shopkart.model.Product;
+import com.shopkart.dto.*;
+import com.shopkart.entity.Product;
 import com.shopkart.model.Role;
 import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.AuditService;
 import com.shopkart.service.DashboardService;
 import com.shopkart.service.InventoryService;
+import com.shopkart.service.ProductService;
 import com.shopkart.service.UserService;
-import com.shopkart.dto.SalesReportDTO;
 import com.shopkart.repository.jdbc.SalesAnalyticsJdbcDao;
+import jakarta.validation.Valid;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.math.BigDecimal;
 import java.util.List;
-import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * REST controller providing administrative management endpoints.
@@ -38,7 +39,7 @@ public class AdminController {
     private final UserService userService;
     private final AuditService auditService;
     private final InventoryService inventoryService;
-    private final com.shopkart.service.ProductService productService;
+    private final ProductService productService;
     private final SalesAnalyticsJdbcDao salesAnalyticsJdbcDao;
 
     public AdminController(
@@ -46,7 +47,7 @@ public class AdminController {
             UserService userService,
             AuditService auditService,
             InventoryService inventoryService,
-            com.shopkart.service.ProductService productService,
+            ProductService productService,
             SalesAnalyticsJdbcDao salesAnalyticsJdbcDao) {
         this.dashboardService = dashboardService;
         this.userService = userService;
@@ -102,16 +103,16 @@ public class AdminController {
      * Updates the role of a specified user (e.g. promoting to ADMIN or SELLER).
      *
      * @param id target user ID
-     * @param body map containing "role" string key
+     * @param request typed request containing target role
      * @param principal authenticated administrator performing the update
      * @return response entity containing updated {@link UserProfileDto}
      */
     @PutMapping("/users/{id}/role")
     public ResponseEntity<ApiResponse<UserProfileDto>> updateUserRole(
             @PathVariable Long id,
-            @RequestBody Map<String, String> body,
+            @Valid @RequestBody UpdateRoleRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        Role role = Role.valueOf(body.get("role").toUpperCase());
+        Role role = Role.valueOf(request.getRole().toUpperCase());
         UserProfileDto updated = userService.updateUserRole(id, role, principal.getEmail());
         return ResponseEntity.ok(ApiResponse.ok("User role updated", updated));
     }
@@ -134,40 +135,46 @@ public class AdminController {
     /**
      * Fetches recent security and business audit logs recorded across the platform.
      *
-     * @return response entity containing list of {@link AuditLog} entries
+     * @return response entity containing list of {@link AuditLogDto} entries
      */
     @GetMapping("/audit-logs")
-    public ResponseEntity<ApiResponse<List<AuditLog>>> getAuditLogs() {
-        return ResponseEntity.ok(ApiResponse.ok(auditService.getRecentLogs()));
+    public ResponseEntity<ApiResponse<List<AuditLogDto>>> getAuditLogs() {
+        List<AuditLogDto> dtos = auditService.getRecentLogs().stream()
+                .map(AuditLogDto::fromEntity)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.ok(dtos));
     }
 
     /**
      * Retrieves products whose inventory stock is at or below the specified threshold.
      *
      * @param threshold stock threshold integer (defaults to 10)
-     * @return response entity containing list of low-stock {@link Product} entities
+     * @return response entity containing list of low-stock {@link ProductDto} objects
      */
     @GetMapping("/inventory/low-stock")
-    public ResponseEntity<ApiResponse<List<Product>>> getLowStockProducts(@RequestParam(defaultValue = "10") int threshold) {
-        return ResponseEntity.ok(ApiResponse.ok(inventoryService.getLowStockProducts(threshold)));
+    public ResponseEntity<ApiResponse<List<ProductDto>>> getLowStockProducts(@RequestParam(defaultValue = "10") int threshold) {
+        List<ProductDto> dtos = inventoryService.getLowStockProducts(threshold).stream()
+                .map(productService::toDto)
+                .collect(Collectors.toList());
+        return ResponseEntity.ok(ApiResponse.ok(dtos));
     }
 
     /**
      * Manually updates the stock quantity of a specific product with an audit record.
      *
      * @param productId product primary key ID
-     * @param body map containing "stock" integer
+     * @param request typed request containing updated stock quantity
      * @param principal authenticated administrator updating inventory
-     * @return response entity containing updated {@link Product} entity
+     * @return response entity containing updated {@link ProductDto} object
      */
     @PutMapping("/inventory/{productId}/stock")
-    public ResponseEntity<ApiResponse<Product>> updateStock(
+    public ResponseEntity<ApiResponse<ProductDto>> updateStock(
             @PathVariable Long productId,
-            @RequestBody Map<String, Integer> body,
+            @Valid @RequestBody UpdateStockRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        int newStock = body.getOrDefault("stock", 0);
+        int newStock = request.getStock();
         Product updated = inventoryService.updateStockManually(productId, newStock, principal.getEmail());
-        return ResponseEntity.ok(ApiResponse.ok("Stock updated successfully", updated));
+        return ResponseEntity.ok(ApiResponse.ok("Stock updated successfully", productService.toDto(updated)));
     }
 
     /**
@@ -183,15 +190,15 @@ public class AdminController {
      * @param sortDir sort direction (defaults to "desc")
      * @param page page index (0-based)
      * @param size page size
-     * @return paged response entity of {@link com.shopkart.dto.ProductDto}
+     * @return paged response entity of {@link ProductDto}
      */
     @GetMapping("/catalog")
-    public ResponseEntity<ApiResponse<org.springframework.data.domain.Page<com.shopkart.dto.ProductDto>>> getCatalog(
+    public ResponseEntity<ApiResponse<Page<ProductDto>>> getCatalog(
             @RequestParam(required = false) String keyword,
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) String brand,
-            @RequestParam(required = false) java.math.BigDecimal minPrice,
-            @RequestParam(required = false) java.math.BigDecimal maxPrice,
+            @RequestParam(required = false) BigDecimal minPrice,
+            @RequestParam(required = false) BigDecimal maxPrice,
             @RequestParam(required = false) Double minRating,
             @RequestParam(required = false, defaultValue = "popularity") String sortBy,
             @RequestParam(required = false, defaultValue = "desc") String sortDir,
@@ -205,19 +212,19 @@ public class AdminController {
      * Updates curation flags for a product such as featured, deal of the day, and top offer.
      *
      * @param productId product primary key ID
-     * @param body map containing boolean flags "featured", "dealOfTheDay", "topOffer"
+     * @param request typed request containing boolean curation flags
      * @param principal authenticated administrator updating flags
-     * @return response entity containing updated {@link com.shopkart.dto.ProductDto}
+     * @return response entity containing updated {@link ProductDto}
      */
     @PutMapping("/catalog/{productId}/flags")
-    public ResponseEntity<ApiResponse<com.shopkart.dto.ProductDto>> updateProductFlags(
+    public ResponseEntity<ApiResponse<ProductDto>> updateProductFlags(
             @PathVariable Long productId,
-            @RequestBody Map<String, Boolean> body,
+            @RequestBody UpdateProductFlagsRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        Boolean featured = body.get("featured");
-        Boolean dealOfTheDay = body.get("dealOfTheDay");
-        Boolean topOffer = body.get("topOffer");
-        com.shopkart.dto.ProductDto updated = productService.updateProductFlags(
+        Boolean featured = request != null ? request.getFeatured() : null;
+        Boolean dealOfTheDay = request != null ? request.getDealOfTheDay() : null;
+        Boolean topOffer = request != null ? request.getTopOffer() : null;
+        ProductDto updated = productService.updateProductFlags(
                 productId, featured, dealOfTheDay, topOffer, principal.getEmail());
         return ResponseEntity.ok(ApiResponse.ok("Product flags updated successfully", updated));
     }

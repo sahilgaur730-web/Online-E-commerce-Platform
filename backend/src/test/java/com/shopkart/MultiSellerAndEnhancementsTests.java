@@ -1,7 +1,8 @@
 package com.shopkart;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.*;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import com.shopkart.service.*;
@@ -10,15 +11,20 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@ActiveProfiles("test")
 public class MultiSellerAndEnhancementsTests {
 
     @Autowired
@@ -111,6 +117,34 @@ public class MultiSellerAndEnhancementsTests {
         assertEquals(OrderStatus.PLACED, pkg2After.getStatus());
     }
 
+    private static final String TEST_KEY_SECRET = "test_secret_shopkartSandbox2026";
+    private static final String TEST_WEBHOOK_SECRET = "whsec_test_secret123";
+
+    private String calculateHmac(String data, String secret) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            SecretKeySpec secretKey = new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+            mac.init(secretKey);
+            byte[] hash = mac.doFinal(data.getBytes(StandardCharsets.UTF_8));
+            StringBuilder hex = new StringBuilder();
+            for (byte b : hash) {
+                String h = Integer.toHexString(0xff & b);
+                if (h.length() == 1) hex.append('0');
+                hex.append(h);
+            }
+            return hex.toString();
+        } catch (Exception e) {
+            throw new RuntimeException(e);
+        }
+    }
+
+    private void payOrderWithSignedIntent(Long userId, Long orderId, String paymentId) {
+        PaymentResponse intent = paymentService.createPaymentIntent(userId, new PaymentIntentRequest(orderId));
+        PaymentVerificationRequest req = new PaymentVerificationRequest(orderId, paymentId, true);
+        req.setSignature(calculateHmac(intent.getGatewayOrderId() + "|" + paymentId, TEST_KEY_SECRET));
+        paymentService.verifyPayment(userId, req);
+    }
+
     @Test
     @DisplayName("Sub-Order Payment Synchronization: Payment verification automatically advances PLACED packages to CONFIRMED")
     @Transactional
@@ -127,8 +161,8 @@ public class MultiSellerAndEnhancementsTests {
         List<SubOrderDto> initialSubOrders = orderService.getSubOrdersByOrderId(order.getId(), buyer.getId(), false);
         assertEquals(OrderStatus.PLACED, initialSubOrders.get(0).getStatus());
 
-        // Verify payment
-        paymentService.verifyPayment(buyer.getId(), new PaymentVerificationRequest(order.getId(), "TXN_TEST_SYNC", true));
+        // Verify payment with gateway intent + HMAC signature
+        payOrderWithSignedIntent(buyer.getId(), order.getId(), "TXN_TEST_SYNC");
 
         // Sub-orders must now be CONFIRMED
         List<SubOrderDto> updatedSubOrders = orderService.getSubOrdersByOrderId(order.getId(), buyer.getId(), false);
@@ -154,7 +188,7 @@ public class MultiSellerAndEnhancementsTests {
         cartService.addToCart(buyer.getId(), new AddToCartRequest(p2.getId(), 2));
 
         OrderDto order = orderService.createOrder(buyer.getId(), new CreateOrderRequest(address.getId(), "CARD"));
-        paymentService.verifyPayment(buyer.getId(), new PaymentVerificationRequest(order.getId(), "TXN_PARTIAL_TEST", true));
+        payOrderWithSignedIntent(buyer.getId(), order.getId(), "TXN_PARTIAL_TEST");
 
         // Check stock was deducted
         Product p2AfterDeduct = productRepository.findById(p2.getId()).orElseThrow();
@@ -206,7 +240,7 @@ public class MultiSellerAndEnhancementsTests {
         cartService.addToCart(buyer.getId(), new AddToCartRequest(p2.getId(), 1));
 
         OrderDto order = orderService.createOrder(buyer.getId(), new CreateOrderRequest(address.getId(), "CARD"));
-        paymentService.verifyPayment(buyer.getId(), new PaymentVerificationRequest(order.getId(), "TXN_ALL_CANCEL", true));
+        payOrderWithSignedIntent(buyer.getId(), order.getId(), "TXN_ALL_CANCEL");
 
         List<SubOrderDto> subOrders = orderService.getSubOrdersByOrderId(order.getId(), buyer.getId(), false);
         SubOrderDto pkg1 = subOrders.stream().filter(s -> s.getSellerId().equals(seller1.getId())).findFirst().orElseThrow();
@@ -274,16 +308,18 @@ public class MultiSellerAndEnhancementsTests {
         assertNotNull(intentResp.getKeyId());
         assertEquals(order.getId(), intentResp.getOrderId());
 
-        // Verify successful payment
+        // Verify successful payment with HMAC signature over <gatewayOrderId>|<paymentId>
         PaymentVerificationRequest verifyReq = new PaymentVerificationRequest(order.getId(), intentResp.getTransactionId(), true);
+        verifyReq.setSignature(calculateHmac(intentResp.getGatewayOrderId() + "|" + intentResp.getTransactionId(), TEST_KEY_SECRET));
         PaymentResponse verified = paymentService.verifyPayment(buyer.getId(), verifyReq);
 
         assertEquals(PaymentStatus.PAID, verified.getStatus());
 
-        // Webhook processing
+        // Webhook processing: unsigned webhook is rejected, signed webhook is accepted
         String webhookPayload = "{\"event\":\"order.paid\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_test_123\",\"notes\":{\"orderId\":\"" + order.getId() + "\"}}}}}";
-        boolean processed = paymentService.processWebhook(webhookPayload, null);
-        assertTrue(processed);
+        assertFalse(paymentService.processWebhook(webhookPayload, null), "Unsigned webhook must be rejected");
+        String webhookSig = calculateHmac(webhookPayload, TEST_WEBHOOK_SECRET);
+        assertTrue(paymentService.processWebhook(webhookPayload, webhookSig), "Signed webhook must be accepted");
     }
 
     @Test

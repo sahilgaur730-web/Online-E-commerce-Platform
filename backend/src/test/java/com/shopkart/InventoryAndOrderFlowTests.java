@@ -1,10 +1,11 @@
 package com.shopkart;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.AddToCartRequest;
 import com.shopkart.dto.CartSummaryDto;
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import com.shopkart.service.CartService;
@@ -14,6 +15,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -22,6 +24,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@ActiveProfiles("test")
 public class InventoryAndOrderFlowTests {
 
     @Autowired

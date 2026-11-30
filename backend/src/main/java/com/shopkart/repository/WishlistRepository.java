@@ -1,6 +1,6 @@
 package com.shopkart.repository;
 
-import com.shopkart.model.WishlistItem;
+import com.shopkart.entity.WishlistItem;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

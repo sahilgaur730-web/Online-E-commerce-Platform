@@ -1,6 +1,6 @@
 package com.shopkart.repository;
 
-import com.shopkart.model.ProductImage;
+import com.shopkart.entity.ProductImage;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

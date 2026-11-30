@@ -217,35 +217,37 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
             </button>
           </form>
 
-          {/* Quick Demo Logins for instant evaluation */}
-          <div className="mt-5 pt-4 border-t border-gray-100">
-            <span className="text-[11px] font-semibold text-gray-500 block mb-2 uppercase">
-              1-Click Demo Accounts (Instant Access):
-            </span>
-            <div className="grid grid-cols-3 gap-1.5">
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('BUYER')}
-                className="text-xs py-1.5 px-2 bg-blue-50 text-[#0A3B74] hover:bg-blue-100 font-semibold rounded border border-blue-200 transition text-center cursor-pointer"
-              >
-                Buyer
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('SELLER')}
-                className="text-xs py-1.5 px-2 bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold rounded border border-amber-200 transition text-center cursor-pointer"
-              >
-                Seller
-              </button>
-              <button
-                type="button"
-                onClick={() => handleQuickDemo('ADMIN')}
-                className="text-xs py-1.5 px-2 bg-purple-50 text-purple-800 hover:bg-purple-100 font-semibold rounded border border-purple-200 transition text-center cursor-pointer"
-              >
-                Admin
-              </button>
+          {/* Quick Demo Logins for instant evaluation (DEV ONLY) */}
+          {import.meta.env.DEV && (
+            <div className="mt-5 pt-4 border-t border-gray-100">
+              <span className="text-[11px] font-semibold text-gray-500 block mb-2 uppercase">
+                1-Click Demo Accounts (Instant Access - Dev Only):
+              </span>
+              <div className="grid grid-cols-3 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemo('BUYER')}
+                  className="text-xs py-1.5 px-2 bg-blue-50 text-[#0A3B74] hover:bg-blue-100 font-semibold rounded border border-blue-200 transition text-center cursor-pointer"
+                >
+                  Buyer
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemo('SELLER')}
+                  className="text-xs py-1.5 px-2 bg-amber-50 text-amber-800 hover:bg-amber-100 font-semibold rounded border border-amber-200 transition text-center cursor-pointer"
+                >
+                  Seller
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemo('ADMIN')}
+                  className="text-xs py-1.5 px-2 bg-purple-50 text-purple-800 hover:bg-purple-100 font-semibold rounded border border-purple-200 transition text-center cursor-pointer"
+                >
+                  Admin
+                </button>
+              </div>
             </div>
-          </div>
+          )}
 
           {/* Mode Switcher */}
           <div className="mt-4 text-center text-xs text-gray-600">

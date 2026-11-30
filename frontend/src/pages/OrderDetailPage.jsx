@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
+import { useToast } from '../context/ToastContext';
 import {
   Package,
   CheckCircle,
@@ -34,15 +35,17 @@ export function OrderDetailPage({ orderId, onBack, onViewProduct }) {
     }
   }, [orderId, loadOrder]);
 
+  const toast = useToast();
+
   const handleCancelOrder = async () => {
     try {
       setCancelling(true);
       const updated = await api.cancelOrder(order.id, cancelReason);
       setOrder(updated);
       setShowCancelModal(false);
-      alert('Order has been cancelled and stock has been restored to inventory.');
+      toast.success('Order has been cancelled and stock has been restored to inventory.');
     } catch (err) {
-      alert(err.message || 'Failed to cancel order');
+      toast.error(err.message || 'Failed to cancel order');
     } finally {
       setCancelling(false);
     }

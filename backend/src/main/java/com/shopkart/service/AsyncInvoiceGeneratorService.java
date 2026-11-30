@@ -1,7 +1,7 @@
 package com.shopkart.service;
 
 import com.shopkart.dto.InvoiceReceiptDTO;
-import com.shopkart.model.Order;
+import com.shopkart.entity.Order;
 import com.shopkart.repository.OrderRepository;
 import com.shopkart.util.GenericCache;
 import org.slf4j.Logger;

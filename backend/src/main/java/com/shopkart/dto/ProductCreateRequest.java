@@ -26,6 +26,8 @@ public class ProductCreateRequest {
     @Min(value = 0, message = "Stock cannot be negative")
     private int stock = 10;
 
+    private String sku;
+
     @NotNull(message = "Category is required")
     private Long categoryId;
 
@@ -126,6 +128,14 @@ public class ProductCreateRequest {
 
     public void setDealOfTheDay(boolean dealOfTheDay) {
         this.dealOfTheDay = dealOfTheDay;
+    }
+
+    public String getSku() {
+        return sku;
+    }
+
+    public void setSku(String sku) {
+        this.sku = sku;
     }
 
     public boolean isTopOffer() {

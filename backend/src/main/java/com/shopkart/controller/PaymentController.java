@@ -7,16 +7,13 @@ import com.shopkart.dto.PaymentVerificationRequest;
 import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.PaymentService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
 /**
  * REST controller for payment orchestration, intent generation, verification, and webhook ingestion.
- * <p>
- * Handles integration with payment gateway sandbox (Razorpay), enforces idempotency keys on payment
- * verification to prevent duplicate charges, and processes signed gateway webhooks.
- * </p>
  */
 @RestController
 @RequestMapping("/api/payments")
@@ -30,11 +27,6 @@ public class PaymentController {
 
     /**
      * Initializes a payment intent and gateway order ID for an unfulfilled order.
-     * Requires an authenticated user who owns the order.
-     *
-     * @param principal authenticated buyer
-     * @param req valid {@link PaymentIntentRequest} containing target order ID
-     * @return response entity containing {@link PaymentResponse} with gateway credentials and order amount
      */
     @PostMapping("/create-intent")
     public ResponseEntity<ApiResponse<PaymentResponse>> createIntent(
@@ -46,16 +38,6 @@ public class PaymentController {
 
     /**
      * Verifies payment completion signature and transitions order to PAID.
-     * <p>
-     * Supports idempotency protection via {@code Idempotency-Key} or {@code X-Idempotency-Key} header
-     * or request body field, preventing duplicate state transitions or duplicate transaction records.
-     * </p>
-     *
-     * @param principal authenticated buyer
-     * @param idempotencyKeyHeader optional standard HTTP idempotency header
-     * @param xIdempotencyKeyHeader optional vendor HTTP idempotency header
-     * @param req valid {@link PaymentVerificationRequest} with orderId, transactionId, signature, and status
-     * @return response entity containing {@link PaymentResponse} with confirmation
      */
     @PostMapping("/verify")
     public ResponseEntity<ApiResponse<PaymentResponse>> verifyPayment(
@@ -77,17 +59,18 @@ public class PaymentController {
 
     /**
      * Ingests asynchronous webhook events dispatched by the payment gateway.
-     * Public endpoint verifying HMAC-SHA256 signature in the {@code X-Razorpay-Signature} header.
-     *
-     * @param payload raw JSON webhook payload
-     * @param signature cryptographic HMAC-SHA256 signature from gateway
-     * @return response entity confirming successful webhook processing
+     * Verifies HMAC-SHA256 signature in {@code X-Razorpay-Signature} before parsing;
+     * returns HTTP 401 Unauthorized on mismatch.
      */
     @PostMapping("/webhook")
     public ResponseEntity<ApiResponse<String>> handleWebhook(
-            @RequestBody String payload,
+            @RequestBody(required = false) String payload,
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature) {
-        paymentService.processWebhook(payload, signature);
+        boolean verified = paymentService.processWebhook(payload, signature);
+        if (!verified) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(ApiResponse.error("Invalid or missing webhook signature"));
+        }
         return ResponseEntity.ok(ApiResponse.ok("Webhook received and processed", "OK"));
     }
 }

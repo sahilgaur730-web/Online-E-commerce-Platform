@@ -4,7 +4,7 @@ import com.shopkart.dto.DashboardStatsDto;
 import com.shopkart.dto.OrderDto;
 import com.shopkart.model.OrderStatus;
 import com.shopkart.model.PaymentStatus;
-import com.shopkart.model.Product;
+import com.shopkart.entity.Product;
 import com.shopkart.model.Role;
 import com.shopkart.repository.CategoryRepository;
 import com.shopkart.repository.OrderRepository;

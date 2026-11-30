@@ -23,6 +23,7 @@ import { api } from '../api/client';
 import { getFallbackProductById } from '../data/fallbackProducts';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { FlyToCartProjectile } from '../components/FlyToCartProjectile';
 
 export function ProductDetailPage({
@@ -80,6 +81,7 @@ export function ProductDetailPage({
 
   const { addToCart } = useCart();
   const { isAuthenticated, user } = useAuth();
+  const toast = useToast();
 
   // Delivery countdown interval
   useEffect(() => {
@@ -177,9 +179,10 @@ export function ProductDetailPage({
       }
       await addToCart(product, 1);
       setAdded(true);
+      toast.success(`Added ${product.title} to cart!`);
       setTimeout(() => setAdded(false), 2200);
     } catch (err) {
-      alert(err.message || 'Failed to add to cart');
+      toast.error(err.message || 'Failed to add to cart');
     }
   };
 
@@ -191,7 +194,7 @@ export function ProductDetailPage({
         onProceedToCheckout();
       }
     } catch (err) {
-      alert(err.message || 'Failed to proceed to checkout');
+      toast.error(err.message || 'Failed to proceed to checkout');
     }
   };
 
@@ -221,9 +224,10 @@ export function ProductDetailPage({
       };
       await addToCart(accessory1, 1);
       setBundleAdded(true);
+      toast.success('Bundle added to cart!');
       setTimeout(() => setBundleAdded(false), 2500);
     } catch (err) {
-      alert(err.message || 'Failed to add bundle to cart');
+      toast.error(err.message || 'Failed to add bundle to cart');
     }
   };
 
@@ -240,7 +244,7 @@ export function ProductDetailPage({
   const handleReviewSubmit = async (e) => {
     e.preventDefault();
     if (!isAuthenticated) {
-      alert('Please log in to submit a certified product review.');
+      toast.info('Please log in to submit a certified product review.');
       return;
     }
     try {
@@ -251,6 +255,7 @@ export function ProductDetailPage({
         comment: reviewComment,
       });
       setShowReviewModal(false);
+      toast.success('Thank you! Your review has been submitted.');
       // Refresh product & reviews
       const updatedP = await api.getProductById(productId);
       setProduct(updatedP);
@@ -260,7 +265,7 @@ export function ProductDetailPage({
       setReviewComment('');
       setReviewMediaUrls([]);
     } catch (err) {
-      alert(err.message || 'Failed to post review');
+      toast.error(err.message || 'Failed to post review');
     } finally {
       setSubmittingReview(false);
     }

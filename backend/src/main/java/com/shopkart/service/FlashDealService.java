@@ -1,12 +1,12 @@
 package com.shopkart.service;
 
-import com.shopkart.common.ResourceNotFoundException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.ActiveDealsResponseDto;
 import com.shopkart.dto.FlashDealCreateRequest;
 import com.shopkart.dto.FlashDealDto;
-import com.shopkart.model.FlashDeal;
-import com.shopkart.model.Product;
-import com.shopkart.model.ProductImage;
+import com.shopkart.entity.FlashDeal;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.ProductImage;
 import com.shopkart.repository.FlashDealRepository;
 import com.shopkart.repository.ProductRepository;
 import org.springframework.stereotype.Service;

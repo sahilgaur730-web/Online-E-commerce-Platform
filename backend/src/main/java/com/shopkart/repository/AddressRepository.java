@@ -1,6 +1,6 @@
 package com.shopkart.repository;
 
-import com.shopkart.model.Address;
+import com.shopkart.entity.Address;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 

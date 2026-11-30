@@ -1,9 +1,10 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
-import com.shopkart.common.ResourceNotFoundException;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.ProductCreateRequest;
 import com.shopkart.dto.ProductDto;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.CategoryRepository;
 import com.shopkart.repository.ProductImageRepository;
@@ -170,6 +171,11 @@ public class ProductService {
         }
 
         product.setStock(req.getStock());
+        if (req.getSku() != null && !req.getSku().trim().isEmpty()) {
+            product.setSku(req.getSku().trim());
+        } else {
+            product.setSku("SKU-" + System.nanoTime());
+        }
         product.setCategory(category);
         product.setSeller(seller);
         product.setSpecifications(req.getSpecifications());
@@ -222,6 +228,9 @@ public class ProductService {
         }
 
         product.setStock(req.getStock());
+        if (req.getSku() != null && !req.getSku().trim().isEmpty()) {
+            product.setSku(req.getSku().trim());
+        }
         product.setCategory(category);
         product.setSpecifications(req.getSpecifications());
         product.setFeatured(req.isFeatured());
@@ -309,6 +318,7 @@ public class ProductService {
         dto.setPrice(p.getPrice());
         dto.setOriginalPrice(p.getOriginalPrice());
         dto.setDiscountPercentage(p.getDiscountPercentage());
+        dto.setSku(p.getSku());
         dto.setStock(p.getStock());
         dto.setInStock(p.getStock() > 0);
         dto.setRating(p.getRating());

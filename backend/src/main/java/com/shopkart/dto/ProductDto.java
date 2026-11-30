@@ -13,6 +13,7 @@ public class ProductDto implements Serializable {
     private BigDecimal price;
     private BigDecimal originalPrice;
     private int discountPercentage;
+    private String sku;
     private int stock;
     private boolean inStock;
     private Double rating;
@@ -87,6 +88,14 @@ public class ProductDto implements Serializable {
 
     public void setDiscountPercentage(int discountPercentage) {
         this.discountPercentage = discountPercentage;
+    }
+
+    public String getSku() {
+        return sku;
+    }
+
+    public void setSku(String sku) {
+        this.sku = sku;
     }
 
     public int getStock() {

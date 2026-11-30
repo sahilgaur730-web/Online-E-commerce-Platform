@@ -1,7 +1,6 @@
 package com.shopkart.dto;
 
 import jakarta.validation.constraints.NotNull;
-import java.math.BigDecimal;
 
 public class PaymentIntentRequest {
 

@@ -94,8 +94,9 @@ public class OrderController {
     public ResponseEntity<ApiResponse<OrderDto>> getOrderById(
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        boolean hasPrivileges = principal.getRole() == Role.ADMIN || principal.getRole() == Role.SELLER;
-        return ResponseEntity.ok(ApiResponse.ok(orderService.getOrderById(id, principal.getId(), hasPrivileges)));
+        boolean isAdmin = principal.getRole() == Role.ADMIN;
+        boolean isSeller = principal.getRole() == Role.SELLER;
+        return ResponseEntity.ok(ApiResponse.ok(orderService.getOrderById(id, principal.getId(), isAdmin, isSeller)));
     }
 
     /**
@@ -109,8 +110,9 @@ public class OrderController {
     public ResponseEntity<ApiResponse<InvoiceReceiptDTO>> getOrderInvoice(
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        boolean hasPrivileges = principal.getRole() == Role.ADMIN || principal.getRole() == Role.SELLER;
-        OrderDto order = orderService.getOrderById(id, principal.getId(), hasPrivileges);
+        boolean isAdmin = principal.getRole() == Role.ADMIN;
+        boolean isSeller = principal.getRole() == Role.SELLER;
+        OrderDto order = orderService.getOrderById(id, principal.getId(), isAdmin, isSeller);
         InvoiceReceiptDTO invoice = asyncInvoiceGeneratorService.getCachedInvoice(order.getId())
                 .orElseGet(() -> asyncInvoiceGeneratorService.generateOrderInvoiceAsync(order.getId()).join());
         return ResponseEntity.ok(ApiResponse.success(invoice, "Order invoice retrieved successfully"));
@@ -194,8 +196,9 @@ public class OrderController {
     public ResponseEntity<ApiResponse<List<SubOrderDto>>> getOrderSubOrders(
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal) {
-        boolean hasPrivileges = principal.getRole() == Role.ADMIN || principal.getRole() == Role.SELLER;
-        return ResponseEntity.ok(ApiResponse.ok(orderService.getSubOrdersByOrderId(id, principal.getId(), hasPrivileges)));
+        boolean isAdmin = principal.getRole() == Role.ADMIN;
+        boolean isSeller = principal.getRole() == Role.SELLER;
+        return ResponseEntity.ok(ApiResponse.ok(orderService.getSubOrdersByOrderId(id, principal.getId(), isAdmin, isSeller)));
     }
 
     /**

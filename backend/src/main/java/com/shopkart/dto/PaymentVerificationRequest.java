@@ -11,6 +11,8 @@ public class PaymentVerificationRequest {
     @NotBlank(message = "Transaction ID is required")
     private String transactionId;
 
+    private String gatewayOrderId;
+
     private String signature;
 
     private boolean success = true;
@@ -49,6 +51,14 @@ public class PaymentVerificationRequest {
 
     public void setTransactionId(String transactionId) {
         this.transactionId = transactionId;
+    }
+
+    public String getGatewayOrderId() {
+        return gatewayOrderId;
+    }
+
+    public void setGatewayOrderId(String gatewayOrderId) {
+        this.gatewayOrderId = gatewayOrderId;
     }
 
     public String getSignature() {

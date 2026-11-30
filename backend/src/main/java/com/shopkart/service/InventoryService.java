@@ -1,9 +1,10 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
-import com.shopkart.common.ResourceNotFoundException;
-import com.shopkart.model.Product;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
+import com.shopkart.entity.Product;
 import com.shopkart.repository.ProductRepository;
+import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -41,6 +42,7 @@ public class InventoryService {
      * @throws ResourceNotFoundException if product ID does not exist
      */
     @Transactional(propagation = Propagation.MANDATORY)
+    @CacheEvict(value = "products", allEntries = true)
     public void deductStock(Long productId, int quantity) {
         if (quantity <= 0) {
             throw new BadRequestException("Quantity must be greater than zero");
@@ -76,6 +78,7 @@ public class InventoryService {
      * @throws ResourceNotFoundException if product is not found
      */
     @Transactional(propagation = Propagation.MANDATORY)
+    @CacheEvict(value = "products", allEntries = true)
     public void restoreStock(Long productId, int quantity) {
         if (quantity <= 0) {
             throw new BadRequestException("Quantity must be greater than zero");
@@ -102,6 +105,7 @@ public class InventoryService {
      * @throws BadRequestException if newStock < 0
      */
     @Transactional
+    @CacheEvict(value = "products", allEntries = true)
     public Product updateStockManually(Long productId, int newStock, String updaterEmail) {
         if (newStock < 0) {
             throw new BadRequestException("Stock cannot be negative");

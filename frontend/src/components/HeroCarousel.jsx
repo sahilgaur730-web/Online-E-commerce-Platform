@@ -74,7 +74,7 @@ export function HeroCarousel({ onSelectCategory }) {
               <button
                 type="button"
                 onClick={() => onSelectCategory(slide.category)}
-                className="bg-[#FF7A00] hover:bg-[#E66A00] text-white font-bold px-6 py-2.5 rounded-sm shadow-md transition text-sm cursor-pointer"
+                className="bg-sk-orange hover:bg-sk-orange-hover text-white font-bold px-6 py-2.5 rounded-sm shadow-md transition text-sm cursor-pointer"
               >
                 {slide.cta}
               </button>
@@ -155,7 +155,7 @@ export function HeroCarousel({ onSelectCategory }) {
             type="button"
             onClick={() => setCurrent(idx)}
             className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-              idx === current ? 'w-7 bg-[#FF7A00]' : 'w-2 bg-white/50 hover:bg-white/80'
+              idx === current ? 'w-7 bg-sk-orange' : 'w-2 bg-white/50 hover:bg-white/80'
             }`}
             aria-label={`Go to slide ${idx + 1}`}
           />

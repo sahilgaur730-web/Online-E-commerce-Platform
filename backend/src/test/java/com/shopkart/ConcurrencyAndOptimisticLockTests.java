@@ -1,9 +1,10 @@
 package com.shopkart;
 
-import com.shopkart.common.BadRequestException;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.AddToCartRequest;
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
+import com.shopkart.entity.*;
 import com.shopkart.model.*;
 import com.shopkart.repository.*;
 import com.shopkart.service.CartService;

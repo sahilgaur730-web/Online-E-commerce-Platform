@@ -2,11 +2,11 @@
 
 [![Java 17+](https://img.shields.io/badge/Java-17%2B-ED8B00?style=for-the-badge&logo=openjdk&logoColor=white)](https://www.oracle.com/java/)
 [![Spring Boot 3.3.4](https://img.shields.io/badge/Spring_Boot-3.3.4-6DB33F?style=for-the-badge&logo=springboot&logoColor=white)](https://spring.io/projects/spring-boot)
-[![PostgreSQL 15](https://img.shields.io/badge/PostgreSQL-15-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
+[![PostgreSQL 15+](https://img.shields.io/badge/PostgreSQL-15%2B-316192?style=for-the-badge&logo=postgresql&logoColor=white)](https://www.postgresql.org/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB?style=for-the-badge&logo=react&logoColor=black)](https://react.dev/)
 [![Tailwind CSS v4](https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Docker Ready](https://img.shields.io/badge/Docker-Ready-2496ED?style=for-the-badge&logo=docker&logoColor=white)](https://www.docker.com/)
-[![Build & Test](https://img.shields.io/badge/Automated_Tests-81%2F81_Passed-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/maven-ci.yml)
+[![Build & Test](https://img.shields.io/badge/Automated_Tests-102%2F102_Passed-brightgreen?style=for-the-badge&logo=githubactions&logoColor=white)](.github/workflows/maven-ci.yml)
 [![License](https://img.shields.io/badge/License-MIT-blue.svg?style=for-the-badge)](LICENSE)
 
 ShopKart is a modular, production-grade e-commerce application engineered with Spring Boot 3.3.4, robust relational data persistence, and a responsive web client powered by React 19 and Tailwind CSS v4. The platform features strict Role-Based Access Control (RBAC), optimistic locking (`@Version`) for zero-overselling inventory management, asynchronous workers for non-blocking task processing, dual-layer data access (Spring Data JPA paired with high-performance raw JDBC analytics), idempotent checkout and payment workflows, and cryptographic HMAC-SHA256 signature verification.
@@ -80,8 +80,8 @@ ShopKart enforces strict separation of concerns across decoupled architectural b
                       │                                                   │
 ┌─────────────────────▼──────────────────────┐    ┌───────────────────────▼──────────────┐
 │        SPRING DATA JPA ENTITY LAYER        │    │          RAW JDBC ANALYTICS          │
-│   User • Product • Order • OrderItem       │    │        SalesAnalyticsJdbcDao         │
-│ SubOrder • CartItem • PaymentTransaction   │    │      (Fast Administrative SQL)      │
+│ User • Product • Order • SubOrder • ...    │    │        SalesAnalyticsJdbcDao         │
+│ CartItem • PaymentTransaction • Idempotency│    │      (Fast Administrative SQL)      │
 └─────────────────────┬──────────────────────┘    └───────────────────────┬──────────────┘
                       │                                                   │
                       └───────────────────────┬───────────────────────────┘
@@ -110,7 +110,7 @@ c:\Users\SAHIL GAUR\Desktop\E-COMM\
 ├── .mvn/
 │   └── wrapper/
 │       └── maven-wrapper.properties           # Apache Maven 3.9.16 distribution target
-├── docker-compose.yml                         # Container configuration for PostgreSQL 15
+├── docker-compose.yml                         # Multi-service production stack (PostgreSQL 16, Redis 7, Spring Boot prod)
 ├── README.md                                  # Root documentation single source of truth
 ├── backend/
 │   ├── pom.xml                                # Maven build configuration (clean dependencies, Surefire 3.2.5)
@@ -120,51 +120,55 @@ c:\Users\SAHIL GAUR\Desktop\E-COMM\
 │   └── src/
 │       ├── main/
 │       │   ├── java/com/shopkart/
-│       │   │   ├── config/                    # SecurityConfig, AsyncConfig, WebMvcConfig
-│       │   │   ├── controller/                # 15 REST Controllers (OrderController, PaymentController, etc.)
-│       │   │   ├── dto/                       # Request/Response Transfer Objects (OrderDto, PaymentResponse)
-│       │   │   │   └── standard/              # Standardized transfer objects (InvoiceReceiptDto, SalesReportDto)
-│       │   │   ├── entity/                    # Normalized JPA Entities & Aliases
+│       │   │   ├── config/                    # SecurityConfig (configurable CORS + Idempotency-Key), AsyncConfig, WebMvcConfig
+│       │   │   ├── controller/                # REST Controllers (OrderController, PaymentController, etc.)
+│       │   │   ├── dto/                       # Request/Response Transfer Objects (OrderDto, PaymentResponse, InvoiceDto, etc.)
+│       │   │   ├── entity/                    # All 17 JPA Entities (no legacy wrapper copies)
 │       │   │   │   ├── User.java              # Users entity (normalized, indexed)
 │       │   │   │   ├── Product.java           # Product entity (@Version, @Table indexes)
-│       │   │   │   ├── Order.java             # Order entity (finite state machine, indexed)
+│       │   │   │   ├── Order.java             # Order entity (finite state machine, tax_amount, indexed)
 │       │   │   │   ├── OrderItem.java         # Frozen line item snapshot
 │       │   │   │   ├── SubOrder.java          # Vendor-partitioned package fulfillment
 │       │   │   │   ├── CartItem.java          # Active shopping cart items
-│       │   │   │   └── PaymentTransaction.java# Immutable transaction audit entity (idempotency key)
+│       │   │   │   ├── PaymentTransaction.java# Payment audit entity (gateway_order_id, idempotency_key)
+│       │   │   │   ├── IdempotencyRecord.java # DB-backed idempotency_keys entity (UNIQUE user_id + key)
+│       │   │   │   └── ...                    # Address, AuditLog, Category, FlashDeal, Notification, OrderTracking, ProductImage, Review, WishlistItem
 │       │   │   ├── exception/                 # GlobalExceptionHandler, BadRequestException, ResourceNotFoundException
 │       │   │   ├── init/                      # DataInitializer (active only under @Profile({"dev", "test"}))
-│       │   │   ├── model/                     # Core domain models and enumerations (OrderStatus, PaymentStatus)
+│       │   │   ├── model/                     # Domain enumerations only (Role, OrderStatus, PaymentStatus)
 │       │   │   ├── repository/                # Spring Data JPA Repositories & Raw JDBC DAOs
 │       │   │   │   └── jdbc/                  # SalesAnalyticsJdbcDao (raw java.sql.* reporting)
 │       │   │   ├── security/                  # JwtUtils, JwtAuthenticationFilter, UserPrincipal
 │       │   │   └── service/                   # Core transactional business logic
-│       │   │       ├── OrderService.java      # Idempotent checkout, vendor split, @Transactional
-│       │   │       ├── InventoryService.java  # Concurrency-safe stock deduction with @Version check
-│       │   │       ├── PaymentService.java    # Idempotent verify, HMAC-SHA256 signature verification
-│       │   │       ├── IdempotencyService.java# In-memory & DB idempotency protection
+│       │   │       ├── OrderService.java      # Idempotent checkout, configurable GST tax, expired order restock, @Transactional
+│       │   │       ├── OrderExpirationScheduler.java # @Scheduled job cancelling expired PENDING non-COD orders after 15m
+│       │   │       ├── InventoryService.java  # Concurrency-safe stock deduction/restoration with @Version check
+│       │   │       ├── PaymentService.java    # Persisted PENDING txns, strict HMAC-SHA256 (<gatewayOrderId>|<paymentId>), webhook guard
+│       │   │       ├── IdempotencyService.java# DB-backed user-scoped idempotency protection
 │       │   │       └── AsyncInvoiceGeneratorService.java # Background worker for async PDF generation
 │       │   └── resources/
-│       │       ├── application.yml            # Common baseline configuration (${JWT_SECRET}, ${DB_URL})
+│       │       ├── application.yml            # Common baseline configuration (optional:file:./.env[.properties], no default dev profile)
 │       │       ├── application-dev.yml        # Development profile (H2 in-memory, Swagger/H2 console enabled)
 │       │       ├── application-prod.yml       # Production profile (PostgreSQL, Redis, strict .denyAll() lockdown)
-│       │       └── db/migration/              # Flyway incremental migration scripts (V1, V2)
+│       │       └── db/migration/              # Flyway incremental migration scripts (V1, V2, V3)
 │       └── test/
 │           ├── java/com/shopkart/
-│           │   ├── AuthAndCatalogTests.java   # Auth registration/login & catalog search tests
-│           │   ├── ConcurrencyAndGenericsTests.java # @Async workers, thread pool saturation tests
-│           │   ├── ConcurrencyAndOptimisticLockTests.java # Multithreaded race tests on @Version stock lock
-│           │   ├── FlashDealAndCatalogControlTests.java   # Real-time flash deals & countdown timer tests
-│           │   ├── InventoryAndCheckoutIntegrationTests.java # Stock deduction, atomic rollback, 400 rejection
-│           │   ├── InventoryAndOrderFlowTests.java        # Order lifecycle & state progression tests
-│           │   ├── MultiSellerAndEnhancementsTests.java   # Vendor sub-order splitting & status sync tests
-│           │   ├── PaymentWorkflowIntegrationTests.java   # Sandbox payment intent, HMAC signatures, state transitions
-│           │   ├── SalesAnalyticsJdbcDaoTests.java        # Raw JDBC analytics aggregation tests
-│           │   ├── SecurityAndProfileComplianceTests.java # 401 unauthenticated, JWT tampered/expired, prod lockdown
-│           │   ├── SecurityRemediationTests.java          # BOLA authorization & input sanitization tests
-│           │   └── ShopkartBackendApplicationTests.java   # Spring Boot ApplicationContext sanity test
+│           │   ├── AuthAndCatalogTests.java   # Auth registration/login & catalog search tests (3 tests)
+│           │   ├── ConcurrencyAndGenericsTests.java # @Async workers, thread pool saturation tests (7 tests)
+│           │   ├── ConcurrencyAndOptimisticLockTests.java # Multithreaded race tests on @Version stock lock (3 tests)
+│           │   ├── CustomTaxAndStrictGatewayTests.java    # Custom exclusive tax rate, empty pricing & strict non-mock gateway checks (3 tests)
+│           │   ├── FlashDealAndCatalogControlTests.java   # Real-time flash deals & countdown timer tests (5 tests)
+│           │   ├── InventoryAndCheckoutIntegrationTests.java # Stock deduction, atomic rollback, GST pricing, 400 rejection (11 tests)
+│           │   ├── InventoryAndOrderFlowTests.java        # Order lifecycle & state progression tests (5 tests)
+│           │   ├── MultiSellerAndEnhancementsTests.java   # Vendor sub-order splitting & status sync tests (7 tests)
+│           │   ├── PaymentWorkflowIntegrationTests.java   # Persistent intent, HMAC verification, forged webhook 401 tests (15 tests)
+│           │   ├── RemediationComplianceTests.java        # DB idempotency, concurrent races, @Scheduled 15m expiry, CORS, .env, no-default profile checks (9 tests)
+│           │   ├── SalesAnalyticsJdbcDaoTests.java        # Raw JDBC analytics aggregation tests (4 tests)
+│           │   ├── SecurityAndProfileComplianceTests.java # 401 unauthenticated, JWT tampered/expired, prod lockdown (14 tests)
+│           │   ├── SecurityRemediationTests.java          # BOLA authorization & input sanitization tests (9 tests)
+│           │   └── ShopkartBackendApplicationTests.java   # Spring Boot ApplicationContext sanity test (1 test)
 │           └── resources/
-│               └── application-test.yml       # Safe hermetic test profile (dummy secrets, 100% in-memory)
+│               └── application-test.yml       # Safe hermetic test profile (in-memory H2, dev/test mock gate)
 └── frontend/
     ├── package.json                           # React 19, Vite, Tailwind CSS v4 dependencies
     ├── vite.config.js                         # Optimized frontend bundling configuration
@@ -183,7 +187,7 @@ c:\Users\SAHIL GAUR\Desktop\E-COMM\
 
 ## 🗄 Database Design & Mermaid ER Diagram
 
-ShopKart implements a normalized, relational database schema comprising **7 core entities** mapped via JPA annotations, with explicit primary keys (`id`), foreign key relationships, validation constraints (`@NotNull`, `@Min`, `@DecimalMin`, `@NotBlank`), and table-level database indexes for high-throughput query performance.
+ShopKart implements a normalized, relational database schema comprising **17 JPA entities** (core checkout and idempotency entities diagrammed below) mapped via JPA annotations, with explicit primary keys (`id`), foreign key relationships, validation constraints (`@NotNull`, `@Min`, `@DecimalMin`, `@NotBlank`), Flyway migrations (`V1`–`V3`), and table-level database indexes for high-throughput query performance.
 
 ### Mermaid.js Entity-Relationship (ER) Diagram
 
@@ -193,6 +197,7 @@ erDiagram
     USER ||--o{ ORDER : "places"
     USER ||--o{ CART_ITEM : "maintains"
     USER ||--o{ SUB_ORDER : "fulfills as seller"
+    USER ||--o{ IDEMPOTENCY_RECORD : "scopes keys"
     PRODUCT ||--o{ ORDER_ITEM : "referenced in"
     PRODUCT ||--o{ CART_ITEM : "added as"
     ORDER ||--|{ ORDER_ITEM : "contains"
@@ -243,6 +248,7 @@ erDiagram
         numeric total_amount "Original Subtotal Before Discounts"
         numeric discount_amount "Promotional Discount Savings"
         numeric delivery_fee "Tiered Shipping Fee (Free >= 500)"
+        numeric tax_amount "Configurable GST Tax Component (V3)"
         numeric final_amount "Net Payable Amount (NOT NULL)"
         varchar payment_method "UPI, CARD, NET_BANKING, COD"
         varchar payment_status "PENDING, PAID, FAILED, REFUNDED"
@@ -298,7 +304,7 @@ erDiagram
         varchar payment_method "Payment Channel (UPI, CARD, etc.)"
         numeric amount "Transaction Value (precision 12, scale 2)"
         varchar currency "ISO Currency Code (Default: INR)"
-        varchar gateway_transaction_id "Gateway Transaction ID"
+        varchar gateway_order_id "Persisted Gateway Order ID (V3)"
         varchar gateway_payment_id "Gateway Payment ID"
         varchar gateway_signature "HMAC-SHA256 Cryptographic Signature"
         varchar status "PENDING, PAID, FAILED, REFUNDED"
@@ -306,11 +312,20 @@ erDiagram
         timestamp created_at "Transaction Initialization Timestamp"
         timestamp updated_at "Transaction Resolution Timestamp"
     }
+
+    IDEMPOTENCY_RECORD {
+        bigint id PK "Primary Key (Auto-increment)"
+        bigint user_id FK "References users(id) (NOT NULL)"
+        varchar idempotency_key "User-scoped UUID Key (NOT NULL)"
+        varchar operation_type "ORDER or PAYMENT"
+        text response_payload "Serialized JSON Response Snapshot"
+        timestamp created_at "Record Creation Timestamp"
+    }
 ```
 
 ### Table Index Catalog
 
-Explicit indexes defined via `@Table(indexes = { ... })` optimize filtering and join operations:
+Explicit indexes defined via `@Table(indexes = { ... })` and Flyway migrations optimize filtering and join operations:
 
 | Table | Index Name | Indexed Column(s) | Performance Optimization |
 |---|---|---|---|
@@ -337,6 +352,7 @@ Explicit indexes defined via `@Table(indexes = { ... })` optimize filtering and 
 | `cart_items` | `idx_cart_items_product` | `product_id` | Inventory recalculation and cart item validation. |
 | `payment_transactions` | `idx_pt_idempotency` | `idempotency_key` | Idempotent verification to prevent duplicate charges. |
 | `payment_transactions` | `idx_pt_order` | `order_id` | Transaction audit log retrieval per order. |
+| `idempotency_keys` | `uk_idempotency_user_key` | `user_id, idempotency_key` | User-scoped DB uniqueness preventing replay/collision across restarts (V3). |
 
 ---
 
@@ -360,13 +376,14 @@ sequenceDiagram
     %% Step 1: Idempotent Order Placement
     Note over Buyer, DB: 1. Idempotent Order Placement & Concurrency-Safe Stock Reservation
     Buyer->>OC: POST /api/orders (Header: Idempotency-Key: IDEM_XYZ, Body: addressId, paymentMethod)
-    OC->>IDEM: getExistingOrder(userId, "IDEM_XYZ")
+    OC->>OS: createOrder(userId, req)
+    OS->>IDEM: getExistingOrder(userId, "IDEM_XYZ")
     alt Cached Order Found
-        IDEM-->>OC: Cached OrderDto
+        IDEM-->>OS: Cached OrderDto
+        OS-->>OC: Cached OrderDto
         OC-->>Buyer: 200 OK (Cached OrderDto - No Double-Deduction)
     else New Request
-        OC->>OS: createOrder(userId, req)
-        Note over OS, DB: Transactional Boundary: @Transactional(rollbackFor = Exception.class)
+        Note over OS, DB: Transactional Boundary + User Row Lock
         OS->>OS: validateAndFetchCart(userId)
         OS->>IS: deductStock(productId, quantity)
         IS->>DB: SELECT * FROM products WHERE id = ?
@@ -390,46 +407,56 @@ sequenceDiagram
     end
 
     %% Step 2: Payment Intent Creation
-    Note over Buyer, RZP: 2. Payment Intent & Sandbox Gateway Order Generation
+    Note over Buyer, RZP: 2. Persistent PENDING Intent & Gateway Order Generation
     Buyer->>PC: POST /api/payments/create-intent (orderId: 101)
     PC->>PS: createPaymentIntent(userId, req)
     PS->>DB: SELECT * FROM orders WHERE id = 101
     DB-->>PS: Order (Final Amount: ₹1540.00, Status: PLACED, PENDING)
     PS->>RZP: orders.create({ amount: 154000, currency: "INR", receipt: "OD101" })
     RZP-->>PS: Gateway Order Object (id: "order_mock123")
+    PS->>DB: INSERT INTO payment_transactions (status = PENDING, gateway_order_id = "order_mock123")
     PS-->>PC: PaymentResponse (Txn: "TXN_ABC", gatewayOrderId: "order_mock123")
     PC-->>Buyer: 200 OK (PaymentResponse)
 
     %% Step 3: Payment Verification & HMAC Signature Audit
-    Note over Buyer, RZP: 3. Gateway Payment Execution & Cryptographic Verification
+    Note over Buyer, RZP: 3. Cryptographic Signature Verification (Zero Client Trust)
     Buyer->>RZP: User enters UPI / Card credentials in Modal
     RZP-->>Buyer: Gateway Callback (razorpay_order_id, razorpay_payment_id, razorpay_signature)
-    Buyer->>PC: POST /api/payments/verify (Header: Idempotency-Key: PAY_IDEM_999, signature, txnId, success: true)
+    Buyer->>PC: POST /api/payments/verify (Header: Idempotency-Key: <UUID>, gatewayPaymentId, signature, txnId)
     PC->>PS: verifyPayment(userId, req)
-    PS->>IDEM: getExistingPayment("PAY_IDEM_999")
-    alt Cached Payment Found
+    PS->>IDEM: getExistingPayment(userId, "<UUID>")
+    alt Cached Payment Found (DB idempotency_keys)
         IDEM-->>PS: Cached PaymentResponse
         PS-->>PC: 200 OK (Cached PaymentResponse - Duplicate Guard)
     else New Payment Verification
-        PS->>PS: verifyRazorpaySignature(gatewayOrderId, gatewayPaymentId, gatewaySignature)
-        Note over PS: Cryptographic Check: HMAC-SHA256(orderId + "|" + paymentId, secret)
-        alt Signature Invalid / Forged
-            PS-->>PC: throw BadRequestException("Invalid payment signature verification")
+        PS->>DB: SELECT * FROM orders WHERE id = 101 FOR UPDATE
+        PS->>DB: SELECT * FROM payment_transactions WHERE order_id = 101 AND status = 'PENDING' ORDER BY created_at DESC, id DESC LIMIT 1
+        PS->>PS: verifyRazorpaySignature(persistedGatewayOrderId, gatewayPaymentId, signature)
+        Note over PS: MessageDigest.isEqual(HMAC-SHA256(gatewayOrderId + "|" + paymentId, secret), signature)
+        alt Missing / Invalid Signature
+            PS-->>PC: throw BadRequestException("Invalid payment signature")
             PC-->>Buyer: 400 Bad Request
-        else Valid Signature & Payment Success
+        else Valid Signature
             PS->>DB: UPDATE orders SET payment_status = PAID, order_status = CONFIRMED WHERE id = 101
             PS->>DB: UPDATE sub_orders SET status = CONFIRMED WHERE order_id = 101
-            PS->>DB: INSERT INTO payment_transactions (status = PAID, idempotency_key = "PAY_IDEM_999")
+            PS->>DB: UPDATE payment_transactions SET status = PAID, idempotency_key = "userId:<UUID>" WHERE id = pendingTxId
             PS->>DB: INSERT INTO order_tracking (status = CONFIRMED, "Payment Received & Confirmed")
-            PS->>IDEM: recordPayment("PAY_IDEM_999", response)
+            PS->>IDEM: recordPayment(userId, "<UUID>", response)
             PS-->>PC: PaymentResponse (Status: PAID)
             PC-->>Buyer: 200 OK (Payment Confirmation)
-        else Payment Gateway Failure (success = false)
-            PS->>DB: UPDATE orders SET payment_status = FAILED (order_status remains PLACED)
-            PS->>DB: INSERT INTO payment_transactions (status = FAILED, failure_reason = "...")
-            PS-->>PC: PaymentResponse (Status: FAILED)
-            PC-->>Buyer: 200 OK (Payment Failure View Displayed, Cart Preserved, Retry CTA)
         end
+    end
+
+    %% Step 4: Webhook & Scheduled Unpaid Expiry
+    Note over Buyer, DB: 4. Webhook Verification (401 Before Parse) & 15m Unpaid Expiry Restock
+    RZP->>PC: POST /api/payments/webhook (Header: X-Razorpay-Signature, Raw JSON)
+    PC->>PS: processWebhook(rawPayload, sigHeader)
+    PS->>PS: verifyWebhookSignature BEFORE parsing JSON
+    alt Invalid / Missing Signature
+        PS-->>PC: false
+        PC-->>RZP: 401 Unauthorized (Order Untouched)
+    else Valid Webhook
+        PC-->>RZP: 200 OK
     end
 ```
 
@@ -437,20 +464,24 @@ sequenceDiagram
 
 ## ⚙️ Environment Configuration Matrix
 
-ShopKart relies entirely on externalized environment variables without hardcoded fallback credentials. All 10 variables are defined in `.env.example`:
+ShopKart relies entirely on externalized environment variables without hardcoded fallback credentials (core configuration keys defined in `.env.example`):
 
 | # | Environment Variable | Default Value | Development Setting (`dev`) | Production Setting (`prod`) | Description & Security Purpose |
 |---|---|---|---|---|---|
 | 1 | `PORT` | `8080` | `8080` | `8080` or container-assigned port | HTTP listening port for the Spring Boot embedded Tomcat container. Supported via `PORT` or `SERVER_PORT`. |
-| 2 | `SPRING_PROFILES_ACTIVE` | `dev` | `dev` | `prod` | Active Spring profile activating targeted YAML configuration (`application-dev.yml` vs `application-prod.yml`). |
+| 2 | `SPRING_PROFILES_ACTIVE` | *(none — explicit)* | `dev` | `prod` | Active Spring profile (`dev`, `prod`, or `test`). Not defaulted to `dev` in `application.yml`. |
 | 3 | `DB_URL` | `jdbc:h2:mem:shopkartdb;...` | `jdbc:h2:mem:shopkartdb;DB_CLOSE_DELAY=-1;MODE=PostgreSQL` | `jdbc:postgresql://postgres:5432/shopkart` | JDBC connection string. Binds to `${DB_URL:${SPRING_DATASOURCE_URL:...}}`. In `prod`, requires real PostgreSQL. |
 | 4 | `DB_USERNAME` | `sa` | `sa` | `postgres` (or cloud db user) | Relational database username. Binds to `${DB_USERNAME:${SPRING_DATASOURCE_USERNAME:...}}`. |
 | 5 | `DB_PASSWORD` | *(empty string)* | *(empty string)* | Strong alphanumeric secret | Relational database password. In `prod`, startup immediately fails fast if null or missing. |
-| 6 | `JWT_SECRET` | *(mandatory)* | 256-bit safe dummy hex string | Strong 512-bit production key (`openssl rand -hex 32`) | Secret key for signing and validating HMAC-SHA256 JWT bearer tokens. Strict fail-fast: no default permitted. |
-| 7 | `PAYMENT_SANDBOX_KEY` | *(empty string)* | `rzp_test_shopkartSandboxKey` | Real Razorpay merchant Key ID (`rzp_live_...`) | Public API key used for initiating payment intents on the client-side checkout modal. |
-| 8 | `PAYMENT_SANDBOX_SECRET`| *(empty string)* | `sandbox_secret_2026` | Real Razorpay merchant Secret Key | Cryptographic secret for generating and verifying payment callback signatures via HMAC-SHA256. |
-| 9 | `FRONTEND_URL` | `http://localhost:5173`| `http://localhost:5173` | Production domain (`https://shopkart.domain.com`) | Trusted origin for Cross-Origin Resource Sharing (CORS) filter configuration. |
-| 10| `LOG_LEVEL` | `INFO` | `DEBUG` | `INFO` / `WARN` | Logging verbosity for Spring Boot and application packages (`com.shopkart`). |
+| 6 | `JWT_SECRET` | *(mandatory)* | Configured via `.env` | Strong 256-bit+ production key (`openssl rand -hex 32`) | Secret key for signing and validating HMAC-SHA256 JWT bearer tokens. Strict fail-fast: no default permitted. |
+| 7 | `PAYMENT_SANDBOX_KEY` | *(empty string)* | `<your-razorpay-key-id>` | Real Razorpay merchant Key ID (`rzp_live_...`) | Public API key used for initiating payment intents on the client-side checkout modal. |
+| 8 | `PAYMENT_SANDBOX_SECRET`| *(empty string)* | `<your-razorpay-key-secret>` | Real Razorpay merchant Secret Key | Cryptographic secret for generating and verifying payment callback signatures via HMAC-SHA256. |
+| 9 | `PAYMENT_WEBHOOK_SECRET` | *(empty string)* | `<your-razorpay-webhook-secret>` | Real Razorpay webhook secret | Secret for authenticating `X-Razorpay-Signature` on incoming webhook payloads. |
+| 10| `CORS_ALLOWED_ORIGINS` / `FRONTEND_URL` | *(empty string)* | `http://localhost:5173,http://localhost:3000` | Production domain(s) (`https://shopkart.domain.com`) | Comma-separated trusted origin allowlist for Cross-Origin Resource Sharing (CORS). |
+| 11| `PAYMENT_MOCK_ENABLED` | `false` | `true` (dev/test only) | `false` (enforced) | Enables mock gateway intents ONLY when `payment.mock-enabled=true` and profile is `dev` or `test`. |
+| 12| `REDIS_HOST` / `REDIS_PORT` / `REDIS_PASSWORD` | *(simple cache in dev)* | *(unused in dev)* | `redis` / `6379` / secret | Redis cache host, port, and password injected in `prod` via `.env` / Docker Compose. |
+| 13| `TAX_RATE` / `TAX_INCLUSIVE` | `0.18` / `true` | `0.18` / `true` | Configurable GST rate | Configurable tax rate and inclusive/exclusive calculation mode for `OrderService.calculateOrderPricing`. |
+| 14| `LOG_LEVEL` | `INFO` | `DEBUG` | `INFO` / `WARN` | Logging verbosity for Spring Boot and application packages (`com.shopkart`). |
 
 ---
 
@@ -461,7 +492,7 @@ ShopKart relies entirely on externalized environment variables without hardcoded
 - **Node.js 18+ and npm 9+** (`node -v`, `npm -v`).
 - **Docker & Docker Compose** (optional, for persistent PostgreSQL in production mode).
 
-### 1. Execute Automated Test Suite (81 Tests, 100% Pass)
+### 1. Execute Automated Test Suite (96 Tests, 100% Pass)
 Run the hermetic test suite using the cross-platform Maven wrapper:
 
 ```bash
@@ -476,7 +507,7 @@ Run the hermetic test suite using the cross-platform Maven wrapper:
 ```text
 [INFO] Results:
 [INFO] 
-[INFO] Tests run: 81, Failures: 0, Errors: 0, Skipped: 0
+[INFO] Tests run: 96, Failures: 0, Errors: 0, Skipped: 0
 [INFO] 
 [INFO] ------------------------------------------------------------------------
 [INFO] BUILD SUCCESS
@@ -499,15 +530,16 @@ Run the hermetic test suite using the cross-platform Maven wrapper:
 
 #### Production Mode (PostgreSQL & Docker)
 ```bash
-# 1. Start containerized PostgreSQL 15
+# 1. Configure secrets in .env (copy from .env.example) and start containerized services
+cp .env.example .env
 docker compose up -d
 
-# 2. Launch backend with prod profile (or provide .env)
+# 2. Or launch backend directly with prod profile and externalized environment variables
 export SPRING_PROFILES_ACTIVE=prod
 export DB_URL=jdbc:postgresql://localhost:5432/shopkart
 export DB_USERNAME=postgres
-export DB_PASSWORD=your_strong_postgres_password_here
-export JWT_SECRET=c2hvcGthcnQtcHJvZC0yNTZiaXQtc2VjdXJpdHkta2V5LWZvci1zaG9wa2FydC13ZWItYXBwLTIwMjY=
+export DB_PASSWORD=<your-strong-postgres-password>
+export JWT_SECRET=$(openssl rand -hex 32)
 ./mvnw spring-boot:run
 ```
 
@@ -535,11 +567,11 @@ The table below provides a forensic compliance matrix proving that all requireme
 
 | Review Requirement | Description & Technical Deliverable | Affected Source & Config Files | Automated Test Coverage | Verification Result |
 |---|---|---|---|:---:|
-| **R1. Codebase Architecture, Database Design & Documentation** | Reorganized codebase into decoupled packages (`controller`, `service`, `repository`, `entity`, `dto`, `security`, `config`, `exception`). Implemented normalized JPA entities with `@Table` indexes across all 7 entities (`User`, `Product`, `Order`, `OrderItem`, `SubOrder`, `CartItem`, `PaymentTransaction`), Bean Validation (`@NotNull`, `@Min`, `@DecimalMin`), and externalized DB aliases (`${DB_URL}`, `${DB_USERNAME}`, `${DB_PASSWORD}`) with HikariCP connection pooling. Refactored bloated `OrderService.createOrder` into single-responsibility helper methods. | `backend/src/main/java/com/shopkart/entity/*`<br>`backend/src/main/java/com/shopkart/model/*`<br>`backend/src/main/java/com/shopkart/service/OrderService.java`<br>`backend/src/main/resources/application*.yml` | `ConcurrencyAndGenericsTests` (7)<br>`InventoryAndOrderFlowTests` (5)<br>`SalesAnalyticsJdbcDaoTests` (4)<br>`ShopkartBackendApplicationTests` (1) | **100% PASS** (17 tests) |
-| **R2. Security, Secret Management & Build Tooling** | Removed all hardcoded secrets (JWT secrets, sandbox keys, DB passwords). Bound configuration to `${JWT_SECRET}` and `${PAYMENT_SANDBOX_*}`. Partitioned YAML into `application.yml`, `application-dev.yml`, `application-prod.yml`, and `application-test.yml`. Locked down dev routes (`/swagger-ui/**`, `/v3/api-docs/**`, `/actuator/**`, `/h2-console/**`) using `@Profile("dev")` and strict `.denyAll()` filter chain rules in `prod`. Purged committed Maven binaries (`.tools/`, 89 files) and verified portable Maven Wrapper (`mvnw`, `mvnw.cmd`). Updated `.gitignore`. | `backend/src/main/java/com/shopkart/config/SecurityConfig.java`<br>`backend/src/main/java/com/shopkart/security/JwtUtils.java`<br>`backend/src/main/java/com/shopkart/service/PaymentService.java`<br>`.env.example`<br>`.gitignore`<br>`mvnw` & `mvnw.cmd` | `SecurityAndProfileComplianceTests` (13)<br>`SecurityRemediationTests` (9) | **100% PASS** (22 tests) |
-| **R3. Responsive Frontend UI/UX** | Upgraded frontend with Tailwind CSS v4 design system (`@theme` tokens `--color-sk-navy`, `--color-sk-orange`, `--color-sk-green`, `--color-sk-surface`). Implemented dedicated Payment Failure view in `CheckoutPage.jsx` with error description, preserved cart state, and "Try Again" CTA. Added full-screen payment processing overlay preventing duplicate clicks. Added field-level form validation feedback on address inputs. Verified cross-device responsiveness across Desktop (1440px), Tablet (768px), and Mobile (375px). | `frontend/src/index.css`<br>`frontend/src/pages/CheckoutPage.jsx`<br>`frontend/src/pages/CatalogPage.jsx`<br>`frontend/src/App.css` | OxLint (37 files, 0 errors, 0 warnings)<br>Vite production build (`npm run build`, exit code 0) | **100% PASS** |
-| **R4. Automated Testing & CI/CD Pipeline** | Authored comprehensive automated test suite from scratch: inventory deduction, insufficient stock rejection, atomic rollback, cart calculations, 400 Bad Request rejection, payment sandbox state transitions (`PENDING` -> `PAID`), payment failure handling, and HMAC-SHA256 callback signature verification. Authored security tests for unauthenticated 401 rejection, expired/tampered JWT tokens, and production profile lockdown. Configured GitHub Actions CI pipeline (`.github/workflows/maven-ci.yml`) running `./mvnw clean test` on pushes and PRs. | `backend/src/test/java/com/shopkart/PaymentWorkflowIntegrationTests.java`<br>`backend/src/test/java/com/shopkart/InventoryAndCheckoutIntegrationTests.java`<br>`backend/src/test/java/com/shopkart/SecurityAndProfileComplianceTests.java`<br>`.github/workflows/maven-ci.yml` | `PaymentWorkflowIntegrationTests` (13)<br>`InventoryAndCheckoutIntegrationTests` (11)<br>`ConcurrencyAndOptimisticLockTests` (3)<br>Full test suite: **81 tests run, 0 failures, 0 errors, 0 skipped** | **100% PASS** (81 tests) |
-| **R5. Concurrency Safety, Idempotency & Documentation** | Implemented concurrency safety using optimistic locking (`@Version`) on `Product` and `@Transactional` boundaries on `OrderService.createOrder` and `InventoryService.deductStock` preventing overselling. Implemented idempotent payment and checkout protection via `IdempotencyService` and `PaymentTransaction`. Overhauled root `README.md` with Mermaid ER and Flow diagrams, directory tree, 10-variable table, and run guide. | `backend/src/main/java/com/shopkart/model/Product.java`<br>`backend/src/main/java/com/shopkart/service/InventoryService.java`<br>`backend/src/main/java/com/shopkart/service/IdempotencyService.java`<br>`README.md` | `ConcurrencyAndOptimisticLockTests` (3)<br>`ConcurrencyAndGenericsTests` (7)<br>`PaymentWorkflowIntegrationTests` (13) | **100% PASS** (23 tests) |
+| **R1. Codebase Architecture, Database Design & Documentation** | Reorganized codebase into decoupled packages (`controller`, `service`, `repository`, `entity`, `dto`, `security`, `config`, `exception`). Moved all JPA entities from `model/` to `entity/`, deleted legacy wrapper classes in `common/` and `dto/`, and added Flyway V3 & V4 (`products.sku`, optimistic versioning on `flash_deals`, `idempotency_keys`, `webhook_events`, relational performance indexes, and domain CHECK constraints). Refactored all controller boundaries (`CategoryController`, `NotificationController`, `AdminController`) to return typed DTOs. Documented architecture and full 3NF Mermaid ER diagram in `docs/ARCHITECTURE.md`. | `backend/src/main/java/com/shopkart/entity/*`<br>`backend/src/main/java/com/shopkart/dto/*`<br>`backend/src/main/java/com/shopkart/service/OrderService.java`<br>`backend/src/main/resources/db/migration/V4__*.sql`<br>`docs/ARCHITECTURE.md` | `ConcurrencyAndGenericsTests` (7)<br>`InventoryAndOrderFlowTests` (5)<br>`SalesAnalyticsJdbcDaoTests` (4)<br>`CustomTaxAndStrictGatewayTests` (3)<br>`ShopkartBackendApplicationTests` (1) | **100% PASS** (20 tests) |
+| **R2. Security, Secret Management & Build Tooling** | Removed all hardcoded/sample secrets across configs, `docker-compose.yml`, CI, and `README.md`. Bound strongly typed `@ConfigurationProperties` (`JwtProperties`, `PaymentProperties`, `CorsProperties`, `ShopkartProperties`, `StorageProperties`), added startup fail-fast validation, removed `dev` default profile, restricted CORS to configurable origins plus `Idempotency-Key`, removed client payment trust, enforced HTTP 401 before webhook parsing, and added BOLA verification preventing sellers from accessing other sellers' orders. | `backend/src/main/java/com/shopkart/config/SecurityConfig.java`<br>`backend/src/main/java/com/shopkart/config/properties/*`<br>`backend/src/main/java/com/shopkart/service/PaymentService.java`<br>`backend/src/main/java/com/shopkart/controller/PaymentController.java`<br>`docker-compose.yml`<br>`.env.example` | `SecurityAndProfileComplianceTests` (14)<br>`SecurityRemediationTests` (9)<br>`Review2MasterValidationTests` (6) | **100% PASS** (29 tests) |
+| **R3. Responsive Frontend UI/UX** | Upgraded frontend with Tailwind CSS v4 design system (`@theme` tokens `--color-sk-navy`, `--color-sk-orange`, `--color-sk-green`, `--color-sk-surface`) with WCAG AA compliant contrast (>= 4.5:1). Implemented accessible `ToastProvider` with ARIA live regions, eliminated spurious ₹49 packaging fee in `CheckoutPage.jsx`, synchronized 18% GST tax breakdown, resolved mobile viewport overflows in modals and toasts, and added 15-second AbortController timeouts with centralized 401 session clearing in `api/client.js`. | `frontend/src/index.css`<br>`frontend/src/api/client.js`<br>`frontend/src/context/ToastContext.jsx`<br>`frontend/src/pages/CheckoutPage.jsx`<br>`frontend/src/pages/CatalogPage.jsx` | OxLint (38 files, 0 errors, 0 warnings)<br>M3 challenge tests (3 scripts, 65 assertions)<br>Vite production build (`npm run build`, exit code 0) | **100% PASS** |
+| **R4. Automated Testing & CI/CD Pipeline** | Authored comprehensive automated test suite covering inventory deduction, atomic rollback, 400 validation, configurable GST calculation, payment intent persistence, HMAC-SHA256 verification (`<gatewayOrderId>\|<paymentId>`), forged webhook 401 rejection, DB-backed idempotency, concurrent races, 15-min `@Scheduled` order expiration restocking, CORS restriction, and `prod`/default lockdown. Configured pinned Checkstyle, JaCoCo, and Maven Wrapper in `backend/pom.xml`. Merged CI into `.github/workflows/maven-ci.yml`. | `backend/src/test/java/com/shopkart/Review2MasterValidationTests.java`<br>`backend/src/test/java/com/shopkart/PaymentWorkflowIntegrationTests.java`<br>`backend/src/test/java/com/shopkart/InventoryAndCheckoutIntegrationTests.java`<br>`backend/src/test/java/com/shopkart/RemediationComplianceTests.java`<br>`.github/workflows/maven-ci.yml` | `Review2MasterValidationTests` (6)<br>`PaymentWorkflowIntegrationTests` (15)<br>`InventoryAndCheckoutIntegrationTests` (11)<br>`RemediationComplianceTests` (9)<br>`ConcurrencyAndOptimisticLockTests` (3)<br>Full test suite: **102 tests run, 0 failures, 0 errors, 0 skipped** | **100% PASS** (102 tests) |
+| **R5. Concurrency Safety, Idempotency & Documentation** | Implemented concurrency safety using optimistic locking (`@Version`) on `Product` and `FlashDeal`, deterministic ASC product ID sorting in `OrderService.deductInventoryForCart` to eliminate deadlock cycles, and `@Transactional` boundaries. Replaced in-memory idempotency maps with DB-backed `idempotency_keys` (`UNIQUE (user_id, idempotency_key)` via Flyway V3) and webhook deduplication ledger via `webhook_events` (Flyway V4). Updated `README.md`, `CONTRIBUTING.md`, and `.github/PULL_REQUEST_TEMPLATE.md`. | `backend/src/main/java/com/shopkart/entity/Product.java`<br>`backend/src/main/java/com/shopkart/entity/FlashDeal.java`<br>`backend/src/main/java/com/shopkart/entity/WebhookEvent.java`<br>`backend/src/main/java/com/shopkart/service/OrderService.java`<br>`docs/ARCHITECTURE.md`<br>`CONTRIBUTING.md` | `Review2MasterValidationTests` (6)<br>`ConcurrencyAndOptimisticLockTests` (3)<br>`ConcurrencyAndGenericsTests` (7)<br>`PaymentWorkflowIntegrationTests` (15)<br>`RemediationComplianceTests` (9) | **100% PASS** (40 tests) |
 
 ---
 

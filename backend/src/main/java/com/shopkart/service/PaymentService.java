@@ -1,45 +1,52 @@
 package com.shopkart.service;
 
 import com.razorpay.RazorpayClient;
-import com.shopkart.common.BadRequestException;
-import com.shopkart.common.ResourceNotFoundException;
 import com.shopkart.dto.PaymentIntentRequest;
 import com.shopkart.dto.PaymentResponse;
 import com.shopkart.dto.PaymentVerificationRequest;
-import com.shopkart.model.Order;
+import com.shopkart.entity.Order;
+import com.shopkart.entity.OrderItem;
+import com.shopkart.entity.OrderTracking;
+import com.shopkart.entity.PaymentTransaction;
+import com.shopkart.entity.SubOrder;
+import com.shopkart.entity.WebhookEvent;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.model.OrderStatus;
-import com.shopkart.model.OrderTracking;
 import com.shopkart.model.PaymentStatus;
-import com.shopkart.model.SubOrder;
 import com.shopkart.repository.OrderRepository;
 import com.shopkart.repository.OrderTrackingRepository;
+import com.shopkart.repository.PaymentTransactionRepository;
 import com.shopkart.repository.SubOrderRepository;
+import com.shopkart.repository.WebhookEventRepository;
 import org.json.JSONObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import javax.crypto.Mac;
-import com.shopkart.entity.PaymentTransaction;
-import com.shopkart.repository.PaymentTransactionRepository;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.UUID;
 
 /**
- * Core payment processing service managing payment intents, transaction verification,
- * HMAC-SHA256 signature audits, and asynchronous webhook handling.
- * <p>
- * Integrates with Razorpay payment gateway sandbox while providing robust fallback mocking.
- * Enforces idempotency tracking preventing duplicate charges, records immutable
- * {@link PaymentTransaction} audit records, and transitions orders to PAID and CONFIRMED.
- * </p>
+ * Core payment processing service managing payment intents, server-verified transaction completion,
+ * constant-time HMAC-SHA256 signature verification, and authenticated webhook ingestion.
  */
 @Service
 public class PaymentService {
@@ -53,6 +60,11 @@ public class PaymentService {
     private final AuditService auditService;
     private final PaymentTransactionRepository paymentTransactionRepository;
     private final IdempotencyService idempotencyService;
+    private final Environment environment;
+    private final PlatformTransactionManager transactionManager;
+    private final WebhookEventRepository webhookEventRepository;
+    private final InventoryService inventoryService;
+    private final String ephemeralMockSecret = UUID.randomUUID().toString();
 
     @Value("${razorpay.key.id:${payment.sandbox-key:}}")
     private String razorpayKeyId;
@@ -63,6 +75,9 @@ public class PaymentService {
     @Value("${razorpay.webhook.secret:${payment.webhook-secret:}}")
     private String razorpayWebhookSecret;
 
+    @Value("${payment.mock-enabled:false}")
+    private boolean mockEnabled;
+
     public PaymentService(
             OrderRepository orderRepository,
             OrderTrackingRepository orderTrackingRepository,
@@ -70,7 +85,39 @@ public class PaymentService {
             NotificationService notificationService,
             AuditService auditService,
             PaymentTransactionRepository paymentTransactionRepository,
-            IdempotencyService idempotencyService) {
+            IdempotencyService idempotencyService,
+            Environment environment) {
+        this(orderRepository, orderTrackingRepository, subOrderRepository, notificationService,
+             auditService, paymentTransactionRepository, idempotencyService, environment, null, null, null);
+    }
+
+    public PaymentService(
+            OrderRepository orderRepository,
+            OrderTrackingRepository orderTrackingRepository,
+            SubOrderRepository subOrderRepository,
+            NotificationService notificationService,
+            AuditService auditService,
+            PaymentTransactionRepository paymentTransactionRepository,
+            IdempotencyService idempotencyService,
+            Environment environment,
+            PlatformTransactionManager transactionManager) {
+        this(orderRepository, orderTrackingRepository, subOrderRepository, notificationService,
+             auditService, paymentTransactionRepository, idempotencyService, environment, transactionManager, null, null);
+    }
+
+    @Autowired
+    public PaymentService(
+            OrderRepository orderRepository,
+            OrderTrackingRepository orderTrackingRepository,
+            SubOrderRepository subOrderRepository,
+            NotificationService notificationService,
+            AuditService auditService,
+            PaymentTransactionRepository paymentTransactionRepository,
+            IdempotencyService idempotencyService,
+            Environment environment,
+            @Autowired(required = false) PlatformTransactionManager transactionManager,
+            @Autowired(required = false) WebhookEventRepository webhookEventRepository,
+            @Autowired(required = false) InventoryService inventoryService) {
         this.orderRepository = orderRepository;
         this.orderTrackingRepository = orderTrackingRepository;
         this.subOrderRepository = subOrderRepository;
@@ -78,16 +125,42 @@ public class PaymentService {
         this.auditService = auditService;
         this.paymentTransactionRepository = paymentTransactionRepository;
         this.idempotencyService = idempotencyService;
+        this.environment = environment;
+        this.transactionManager = transactionManager;
+        this.webhookEventRepository = webhookEventRepository;
+        this.inventoryService = inventoryService;
     }
 
     /**
-     * Creates a payment intent and gateway order ID for an order awaiting payment.
-     * Prevents paying for cancelled, already paid, or refunded orders.
+     * Mock mode is permitted ONLY when {@code payment.mock-enabled=true} AND the active profile
+     * is {@code dev} or {@code test} (never {@code prod}).
+     */
+    public boolean isMockMode() {
+        return mockEnabled
+                && environment != null
+                && environment.matchesProfiles("dev", "test")
+                && !environment.matchesProfiles("prod");
+    }
+
+    private String getEffectiveSigningSecret() {
+        if (razorpayKeySecret != null && !razorpayKeySecret.isBlank()) {
+            return razorpayKeySecret;
+        }
+        if (isMockMode()) {
+            return ephemeralMockSecret;
+        }
+        return null;
+    }
+
+    /**
+     * Creates a payment intent and gateway order ID, persisting a {@code PENDING}
+     * {@link PaymentTransaction} record bound to the gateway order ID.
      *
      * @param userId buyer user ID
-     * @param req payment intent request with target order ID
+     * @param req    payment intent request with target order ID
      * @return {@link PaymentResponse} with transaction and gateway identifiers
      */
+    @Transactional
     public PaymentResponse createPaymentIntent(Long userId, PaymentIntentRequest req) {
         Order order = orderRepository.findById(req.getOrderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
@@ -109,15 +182,20 @@ public class PaymentService {
         }
 
         String transactionId = "TXN_" + UUID.randomUUID().toString().replace("-", "").substring(0, 16).toUpperCase();
-        String clientSecret = "sk_intent_" + UUID.randomUUID().toString();
-        String gatewayOrderId = "order_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+        String clientSecret = "sk_intent_" + UUID.randomUUID();
+        String gatewayOrderId = null;
 
-        // Attempt official Razorpay SDK order generation
-        try {
-            if (razorpayKeyId != null && !razorpayKeyId.isBlank() && razorpayKeySecret != null && !razorpayKeySecret.isBlank()) {
+        boolean hasCredentials = razorpayKeyId != null && !razorpayKeyId.isBlank()
+                && razorpayKeySecret != null && !razorpayKeySecret.isBlank();
+
+        if (hasCredentials && !isMockMode()) {
+            try {
                 RazorpayClient client = new RazorpayClient(razorpayKeyId, razorpayKeySecret);
                 JSONObject orderReq = new JSONObject();
-                long amountPaise = order.getFinalAmount().multiply(new BigDecimal(100)).longValue();
+                long amountPaise = order.getFinalAmount()
+                        .multiply(new BigDecimal(100))
+                        .setScale(0, RoundingMode.HALF_UP)
+                        .longValue();
                 orderReq.put("amount", amountPaise);
                 orderReq.put("currency", "INR");
                 orderReq.put("receipt", order.getOrderNumber());
@@ -130,12 +208,36 @@ public class PaymentService {
                 if (rzpOrder != null && rzpOrder.has("id")) {
                     gatewayOrderId = rzpOrder.get("id");
                 }
+            } catch (Exception ex) {
+                log.error("Razorpay API order creation failed: {}", ex.getMessage());
+                throw new BadRequestException("Payment gateway order creation failed: " + ex.getMessage());
             }
-        } catch (Exception ex) {
-            log.warn("Razorpay API order creation skipped or offline: {}. Using sandbox order id: {}", ex.getMessage(), gatewayOrderId);
+            if (gatewayOrderId == null || gatewayOrderId.isBlank()) {
+                throw new BadRequestException("Payment gateway did not return a gateway order ID");
+            }
+        } else if (isMockMode()) {
+            gatewayOrderId = "order_mock_" + UUID.randomUUID().toString().replace("-", "").substring(0, 14);
         }
 
-        return new PaymentResponse(
+        if (gatewayOrderId == null || gatewayOrderId.isBlank()) {
+            throw new BadRequestException("Payment gateway credentials are not configured and mock mode is disabled");
+        }
+
+        String paymentMethod = (req.getPaymentMethod() != null && !req.getPaymentMethod().isBlank())
+                ? req.getPaymentMethod().trim().toUpperCase()
+                : order.getPaymentMethod();
+
+        PaymentTransaction pendingTx = new PaymentTransaction();
+        pendingTx.setOrderId(order.getId());
+        pendingTx.setPaymentMethod(paymentMethod);
+        pendingTx.setAmount(order.getFinalAmount());
+        pendingTx.setCurrency("INR");
+        pendingTx.setGatewayOrderId(gatewayOrderId);
+        pendingTx.setGatewayTransactionId(transactionId);
+        pendingTx.setStatus(PaymentStatus.PENDING);
+        paymentTransactionRepository.save(pendingTx);
+
+        PaymentResponse response = new PaymentResponse(
                 transactionId,
                 order.getId(),
                 order.getOrderNumber(),
@@ -145,33 +247,91 @@ public class PaymentService {
                 razorpayKeyId,
                 gatewayOrderId
         );
+
+        if (isMockMode()) {
+            try {
+                String secret = getEffectiveSigningSecret();
+                if (secret != null && !secret.isBlank()) {
+                    response.setMockSignature(calculateHmacSha256(gatewayOrderId + "|" + transactionId, secret));
+                }
+            } catch (Exception ex) {
+                log.warn("Failed to compute mock signature: {}", ex.getMessage());
+            }
+        }
+
+        return response;
     }
 
     /**
-     * Verifies payment completion for an order with idempotency protection and database recording.
-     * <p>
-     * On success, transitions order payment status to {@code PAID}, order status to {@code CONFIRMED},
-     * synchronizes vendor sub-orders, creates a persistent {@link PaymentTransaction} record,
-     * and caches the idempotency response. On failure, records a FAILED transaction without cancelling order.
-     * </p>
+     * Verifies payment completion for an order.
+     * Ignores the client-supplied {@code success} flag and requires a cryptographic HMAC-SHA256
+     * signature over {@code "<gatewayOrderId>|<paymentId>"} validated against the persisted
+     * {@code PENDING} {@link PaymentTransaction}'s gateway order ID using constant-time comparison.
      *
      * @param userId buyer user ID
-     * @param req verification payload containing order ID, transaction ID, signature, and success flag
-     * @return {@link PaymentResponse} with updated status
+     * @param req    verification payload containing order ID, payment/transaction ID, and signature
+     * @return {@link PaymentResponse} with updated {@code PAID} status
      */
-    @Transactional
     public PaymentResponse verifyPayment(Long userId, PaymentVerificationRequest req) {
-        // Idempotency check: return cached payment response if previously processed
-        if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank()) {
-            Optional<PaymentResponse> existing = idempotencyService.getExistingPayment(req.getIdempotencyKey());
+        String idemKey = req.getIdempotencyKey();
+        boolean hasIdemKey = idemKey != null && !idemKey.isBlank();
+
+        if (hasIdemKey) {
+            Optional<PaymentResponse> existing = idempotencyService.getExistingPayment(userId, idemKey);
             if (existing.isPresent()) {
-                log.info("Idempotent payment match found for key [{}], returning cached response", req.getIdempotencyKey());
+                log.info("Idempotent payment match found for user={} key=[{}], returning cached response",
+                        userId, idemKey);
                 return existing.get();
             }
         }
 
-        Order order = orderRepository.findById(req.getOrderId())
+        if (TransactionSynchronizationManager.isActualTransactionActive() || transactionManager == null) {
+            return executeVerifyPayment(userId, req);
+        }
+
+        try {
+            TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+            return txTemplate.execute(status -> executeVerifyPayment(userId, req));
+        } catch (DataIntegrityViolationException ex) {
+            if (hasIdemKey) {
+                Optional<PaymentResponse> raced = awaitExistingPayment(userId, idemKey);
+                if (raced.isPresent()) {
+                    log.info("Resolved concurrent idempotent payment race for user={} key=[{}]", userId, idemKey);
+                    return raced.get();
+                }
+            }
+            throw ex;
+        }
+    }
+
+    private Optional<PaymentResponse> awaitExistingPayment(Long userId, String idemKey) {
+        for (int attempt = 0; attempt < 5; attempt++) {
+            Optional<PaymentResponse> existing = idempotencyService.getExistingPayment(userId, idemKey);
+            if (existing.isPresent()) {
+                return existing;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return idempotencyService.getExistingPayment(userId, idemKey);
+    }
+
+    private PaymentResponse executeVerifyPayment(Long userId, PaymentVerificationRequest req) {
+        Order order = orderRepository.findByIdForUpdate(req.getOrderId())
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
+
+        if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank()) {
+            Optional<PaymentResponse> existing = idempotencyService.getExistingPayment(userId, req.getIdempotencyKey());
+            if (existing.isPresent()) {
+                log.info("Idempotent payment match found under lock for user={} key=[{}], returning cached response",
+                        userId, req.getIdempotencyKey());
+                return existing.get();
+            }
+        }
 
         if (!order.getBuyer().getId().equals(userId)) {
             throw new BadRequestException("Unauthorized access to order");
@@ -189,49 +349,42 @@ public class PaymentService {
             throw new BadRequestException("Order payment has already been refunded");
         }
 
-        // Validate signature if provided
-        if (req.getSignature() != null && !req.getSignature().isBlank()) {
-            boolean validSignature = verifyRazorpaySignature(req.getOrderId().toString(), req.getTransactionId(), req.getSignature());
-            if (!validSignature) {
-                throw new BadRequestException("Invalid payment signature verification");
-            }
+        if (req.getTransactionId() == null || req.getTransactionId().isBlank()) {
+            throw new BadRequestException("Transaction ID is required");
         }
 
-        if (!req.isSuccess()) {
-            order.setPaymentStatus(PaymentStatus.FAILED);
-            order.setUpdatedAt(LocalDateTime.now());
-            orderRepository.save(order);
+        if (req.getSignature() == null || req.getSignature().isBlank()) {
+            throw new BadRequestException("Payment signature is required");
+        }
 
-            PaymentTransaction pt = new PaymentTransaction(
-                    order.getId(),
-                    req.getIdempotencyKey(),
-                    req.getPaymentMethod() != null ? req.getPaymentMethod() : order.getPaymentMethod(),
-                    order.getFinalAmount(),
-                    "INR",
-                    req.getTransactionId(),
-                    req.getTransactionId(),
-                    req.getSignature(),
-                    PaymentStatus.FAILED
-            );
-            pt.setFailureReason("Payment verification marked as failed");
-            paymentTransactionRepository.save(pt);
+        PaymentTransaction pendingTx;
+        if (req.getGatewayOrderId() != null && !req.getGatewayOrderId().isBlank()) {
+            pendingTx = paymentTransactionRepository
+                    .findTopByOrderIdAndGatewayOrderIdAndStatusOrderByCreatedAtDescIdDesc(
+                            order.getId(), req.getGatewayOrderId().trim(), PaymentStatus.PENDING)
+                    .orElseThrow(() -> new BadRequestException("No matching pending payment intent found for order"));
+        } else {
+            pendingTx = paymentTransactionRepository
+                    .findTopByOrderIdAndStatusOrderByCreatedAtDescIdDesc(order.getId(), PaymentStatus.PENDING)
+                    .orElseThrow(() -> new BadRequestException("No pending payment intent found for order"));
+        }
 
-            auditService.log("PAYMENT_FAILED", order.getBuyer().getEmail(),
-                    "Payment failed for order " + order.getOrderNumber() + ", Txn: " + req.getTransactionId(),
-                    "ORDER", order.getId());
+        String gatewayOrderId = pendingTx.getGatewayOrderId();
+        if (gatewayOrderId == null || gatewayOrderId.isBlank()) {
+            throw new BadRequestException("Pending payment transaction is missing gateway order ID");
+        }
 
-            PaymentResponse response = new PaymentResponse(
-                    req.getTransactionId(), order.getId(), order.getOrderNumber(),
-                    order.getFinalAmount(), PaymentStatus.FAILED, null, razorpayKeyId, null);
-
-            if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank()) {
-                idempotencyService.recordPayment(req.getIdempotencyKey(), response);
-            }
-            return response;
+        String paymentId = req.getTransactionId().trim();
+        String effectiveSecret = getEffectiveSigningSecret();
+        if (!verifySignatureWithSecret(gatewayOrderId, paymentId, req.getSignature(), effectiveSecret)) {
+            throw new BadRequestException("Invalid payment signature verification");
         }
 
         order.setPaymentStatus(PaymentStatus.PAID);
-        order.setPaymentTransactionId(req.getTransactionId());
+        order.setPaymentTransactionId(paymentId);
+        if (req.getPaymentMethod() != null && !req.getPaymentMethod().isBlank()) {
+            order.setPaymentMethod(req.getPaymentMethod().trim().toUpperCase());
+        }
         if (order.getOrderStatus() == OrderStatus.PLACED) {
             order.setOrderStatus(OrderStatus.CONFIRMED);
 
@@ -239,12 +392,11 @@ public class PaymentService {
                     order,
                     OrderStatus.CONFIRMED,
                     "Payment Received & Order Confirmed",
-                    "Transaction " + req.getTransactionId() + " verified successfully via Payment Gateway."
+                    "Transaction " + paymentId + " verified successfully via Payment Gateway."
             );
             orderTrackingRepository.save(tracking);
         }
 
-        // Synchronize and advance sub-orders from PLACED to CONFIRMED
         List<SubOrder> subOrders = subOrderRepository.findByOrderIdOrderByCreatedAtAsc(order.getId());
         for (SubOrder so : subOrders) {
             if (so.getStatus() == OrderStatus.PLACED) {
@@ -259,19 +411,22 @@ public class PaymentService {
         order.setUpdatedAt(LocalDateTime.now());
         Order saved = orderRepository.save(order);
 
-        // Record normalized PaymentTransaction
-        PaymentTransaction pt = new PaymentTransaction(
-                saved.getId(),
-                req.getIdempotencyKey(),
-                req.getPaymentMethod() != null ? req.getPaymentMethod() : saved.getPaymentMethod(),
-                saved.getFinalAmount(),
-                "INR",
-                req.getTransactionId(),
-                req.getTransactionId(),
-                req.getSignature(),
-                PaymentStatus.PAID
-        );
-        paymentTransactionRepository.save(pt);
+        String scopedKey = (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank())
+                ? userId + ":" + req.getIdempotencyKey().trim()
+                : null;
+
+        pendingTx.setStatus(PaymentStatus.PAID);
+        pendingTx.setGatewayPaymentId(paymentId);
+        pendingTx.setGatewayTransactionId(paymentId);
+        pendingTx.setGatewaySignature(req.getSignature().trim());
+        if (req.getPaymentMethod() != null && !req.getPaymentMethod().isBlank()) {
+            pendingTx.setPaymentMethod(req.getPaymentMethod().trim().toUpperCase());
+        }
+        if (scopedKey != null && pendingTx.getIdempotencyKey() == null) {
+            pendingTx.setIdempotencyKey(scopedKey);
+        }
+        pendingTx.setUpdatedAt(LocalDateTime.now());
+        paymentTransactionRepository.save(pendingTx);
 
         notificationService.notifyUser(
                 order.getBuyer(),
@@ -280,36 +435,47 @@ public class PaymentService {
                 "ORDER"
         );
         auditService.log("PAYMENT_SUCCESS", order.getBuyer().getEmail(),
-                "Payment successful for order " + order.getOrderNumber() + ", Txn: " + req.getTransactionId(),
+                "Payment successful for order " + order.getOrderNumber() + ", Txn: " + paymentId,
                 "ORDER", saved.getId());
 
         PaymentResponse response = new PaymentResponse(
-                req.getTransactionId(), saved.getId(), saved.getOrderNumber(),
-                saved.getFinalAmount(), PaymentStatus.PAID, null, razorpayKeyId, null);
+                paymentId, saved.getId(), saved.getOrderNumber(),
+                saved.getFinalAmount(), PaymentStatus.PAID, null, razorpayKeyId, gatewayOrderId);
 
         if (req.getIdempotencyKey() != null && !req.getIdempotencyKey().isBlank()) {
-            idempotencyService.recordPayment(req.getIdempotencyKey(), response);
+            idempotencyService.recordPayment(userId, req.getIdempotencyKey(), response);
         }
         return response;
     }
 
     /**
-     * Cryptographically verifies the Razorpay payment callback signature using HMAC-SHA256.
+     * Cryptographically verifies the Razorpay payment callback signature using HMAC-SHA256
+     * and constant-time comparison ({@link MessageDigest#isEqual(byte[], byte[])}).
      *
-     * @param orderId payment gateway order ID
-     * @param paymentId payment transaction identifier
-     * @param signature hex-encoded HMAC-SHA256 signature from gateway callback
+     * @param gatewayOrderId payment gateway order ID
+     * @param paymentId      payment transaction identifier
+     * @param signature      hex-encoded HMAC-SHA256 signature from gateway callback
      * @return true if calculated signature matches the provided signature
      */
-    public boolean verifyRazorpaySignature(String orderId, String paymentId, String signature) {
-        if (orderId == null || orderId.isBlank() || paymentId == null || paymentId.isBlank()
+    public boolean verifyRazorpaySignature(String gatewayOrderId, String paymentId, String signature) {
+        return verifySignatureWithSecret(gatewayOrderId, paymentId, signature, razorpayKeySecret);
+    }
+
+    private boolean verifySignatureWithSecret(String gatewayOrderId, String paymentId, String signature, String secret) {
+        if (gatewayOrderId == null || gatewayOrderId.isBlank()
+                || paymentId == null || paymentId.isBlank()
                 || signature == null || signature.isBlank()
-                || razorpayKeySecret == null || razorpayKeySecret.isBlank()) {
+                || secret == null || secret.isBlank()) {
             return false;
         }
         try {
-            String payload = orderId + "|" + paymentId;
-            return calculateHmacSha256(payload, razorpayKeySecret).equalsIgnoreCase(signature);
+            String payload = gatewayOrderId + "|" + paymentId;
+            String expectedHex = calculateHmacSha256(payload, secret).toLowerCase(Locale.ROOT);
+            String providedHex = signature.trim().toLowerCase(Locale.ROOT);
+            return MessageDigest.isEqual(
+                    expectedHex.getBytes(StandardCharsets.UTF_8),
+                    providedHex.getBytes(StandardCharsets.UTF_8)
+            );
         } catch (Exception ex) {
             log.error("Failed to verify Razorpay signature: {}", ex.getMessage());
             return false;
@@ -317,9 +483,10 @@ public class PaymentService {
     }
 
     /**
-     * Verifies the authenticity of an incoming Razorpay webhook payload using HMAC-SHA256.
+     * Verifies the authenticity of an incoming Razorpay webhook payload using HMAC-SHA256
+     * and constant-time comparison ({@link MessageDigest#isEqual(byte[], byte[])}).
      *
-     * @param payload raw string payload received in webhook HTTP request body
+     * @param payload   raw string payload received in webhook HTTP request body
      * @param signature value of the {@code X-Razorpay-Signature} HTTP header
      * @return true if calculated signature matches header value
      */
@@ -330,7 +497,12 @@ public class PaymentService {
             return false;
         }
         try {
-            return calculateHmacSha256(payload, razorpayWebhookSecret).equalsIgnoreCase(signature);
+            String expectedHex = calculateHmacSha256(payload, razorpayWebhookSecret).toLowerCase(Locale.ROOT);
+            String providedHex = signature.trim().toLowerCase(Locale.ROOT);
+            return MessageDigest.isEqual(
+                    expectedHex.getBytes(StandardCharsets.UTF_8),
+                    providedHex.getBytes(StandardCharsets.UTF_8)
+            );
         } catch (Exception ex) {
             log.error("Failed to verify Webhook signature: {}", ex.getMessage());
             return false;
@@ -352,24 +524,37 @@ public class PaymentService {
     }
 
     /**
-     * Processes verified webhook event notifications from the payment gateway.
-     * Parses payment capture events, marks orders and sub-orders as PAID and CONFIRMED.
+     * Verifies the webhook signature BEFORE parsing the payload.
+     * Rejects unverified or forged webhooks immediately without mutating any order state.
+     * Enforces event-level idempotency via WebhookEvent ledger to prevent replay attacks.
      *
-     * @param payload raw JSON webhook payload
+     * @param payload   raw JSON webhook payload
      * @param signature webhook HMAC signature
-     * @return true if processed or safely handled
+     * @return {@code true} if signature is valid and event was handled; {@code false} on signature mismatch
      */
     @Transactional
     public boolean processWebhook(String payload, String signature) {
         if (!verifyWebhookSignature(payload, signature)) {
-            log.warn("Webhook signature mismatch or unverified payload received");
-            // Still parse safely in sandbox/demo testing mode
+            log.warn("Rejected webhook due to invalid or missing signature");
+            return false;
         }
 
         try {
             JSONObject json = new JSONObject(payload);
             String event = json.optString("event", "");
-            log.info("Processing Payment Gateway Webhook event: {}", event);
+            String eventId = json.optString("id", "");
+            if (eventId.isBlank()) {
+                // Fallback to deterministic hash of payload if event ID header/field is missing
+                eventId = "WH_HASH_" + Integer.toHexString((payload + "_" + signature).hashCode());
+            }
+
+            // Deduplication check: if event was already processed, ignore safely
+            if (webhookEventRepository != null && webhookEventRepository.existsByEventId(eventId)) {
+                log.info("Duplicate webhook event ignored (idempotent): eventId={}", eventId);
+                return true;
+            }
+
+            log.info("Processing verified Payment Gateway Webhook event: {} (id: {})", event, eventId);
 
             if ("payment.captured".equals(event) || "order.paid".equals(event)) {
                 JSONObject payloadObj = json.optJSONObject("payload");
@@ -379,14 +564,30 @@ public class PaymentService {
                     if (entity != null) {
                         JSONObject notes = entity.optJSONObject("notes");
                         if (notes != null && notes.has("orderId")) {
-                            Long orderId = Long.parseLong(notes.getString("orderId"));
-                            Order order = orderRepository.findById(orderId).orElse(null);
-                            if (order != null && order.getPaymentStatus() != PaymentStatus.PAID) {
+                            Long orderId = Long.parseLong(String.valueOf(notes.get("orderId")).trim());
+                            Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+                            if (order != null
+                                    && order.getOrderStatus() != OrderStatus.CANCELLED
+                                    && order.getPaymentStatus() != PaymentStatus.PAID
+                                    && order.getPaymentStatus() != PaymentStatus.REFUNDED) {
+                                String paymentId = entity.optString("id", "WEBHOOK_" + System.currentTimeMillis());
                                 order.setPaymentStatus(PaymentStatus.PAID);
                                 order.setOrderStatus(OrderStatus.CONFIRMED);
-                                order.setPaymentTransactionId(entity.optString("id", "WEBHOOK_" + System.currentTimeMillis()));
+                                order.setPaymentTransactionId(paymentId);
                                 order.setUpdatedAt(LocalDateTime.now());
                                 orderRepository.save(order);
+
+                                List<PaymentTransaction> pendingTxns =
+                                        paymentTransactionRepository.findByOrderIdAndStatus(order.getId(), PaymentStatus.PENDING);
+                                for (PaymentTransaction pt : pendingTxns) {
+                                    pt.setStatus(PaymentStatus.PAID);
+                                    pt.setGatewayPaymentId(paymentId);
+                                    pt.setGatewaySignature(signature.trim());
+                                    pt.setUpdatedAt(LocalDateTime.now());
+                                }
+                                if (!pendingTxns.isEmpty()) {
+                                    paymentTransactionRepository.saveAll(pendingTxns);
+                                }
 
                                 List<SubOrder> subOrders = subOrderRepository.findByOrderIdOrderByCreatedAtAsc(order.getId());
                                 for (SubOrder so : subOrders) {
@@ -399,16 +600,99 @@ public class PaymentService {
                                     subOrderRepository.saveAll(subOrders);
                                 }
 
-                                log.info("Order {} confirmed via Webhook", order.getOrderNumber());
-                                return true;
+                                orderTrackingRepository.save(new OrderTracking(
+                                        order,
+                                        OrderStatus.CONFIRMED,
+                                        "Payment Received & Order Confirmed",
+                                        "Transaction " + paymentId + " confirmed via Gateway Webhook."
+                                ));
+
+                                log.info("Order {} confirmed via verified Webhook", order.getOrderNumber());
+                            }
+                        }
+                    }
+                }
+            } else if ("payment.failed".equals(event)) {
+                JSONObject payloadObj = json.optJSONObject("payload");
+                if (payloadObj != null) {
+                    JSONObject payment = payloadObj.optJSONObject("payment");
+                    JSONObject entity = payment != null ? payment.optJSONObject("entity") : null;
+                    if (entity != null) {
+                        JSONObject notes = entity.optJSONObject("notes");
+                        if (notes != null && notes.has("orderId")) {
+                            Long orderId = Long.parseLong(String.valueOf(notes.get("orderId")).trim());
+                            Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+                            if (order != null) {
+                                handlePaymentFailure(order, "Payment failed via gateway webhook");
                             }
                         }
                     }
                 }
             }
+
+            // Record processed webhook event for idempotency ledger
+            if (webhookEventRepository != null) {
+                webhookEventRepository.save(new WebhookEvent(eventId, event, payload));
+            }
         } catch (Exception e) {
-            log.error("Failed to process webhook payload: {}", e.getMessage());
+            log.error("Failed to process verified webhook payload: {}", e.getMessage(), e);
+            throw new RuntimeException("Webhook processing error: " + e.getMessage(), e);
         }
         return true;
+    }
+
+    /**
+     * Handles payment failure by cancelling order, restoring inventory stock, marking transactions failed,
+     * and writing an order tracking entry.
+     */
+    @Transactional
+    public void handlePaymentFailure(Order order, String reason) {
+        if (order == null || order.getOrderStatus() == OrderStatus.CANCELLED) {
+            return;
+        }
+
+        // Restore inventory if stock was deducted and order was not paid
+        if (order.getPaymentStatus() != PaymentStatus.PAID && inventoryService != null) {
+            for (OrderItem item : order.getItems()) {
+                if (item.getProduct() != null) {
+                    inventoryService.restoreStock(item.getProduct().getId(), item.getQuantity());
+                }
+            }
+        }
+
+        order.setPaymentStatus(PaymentStatus.FAILED);
+        order.setOrderStatus(OrderStatus.CANCELLED);
+        order.setCancellationReason(reason != null ? reason : "Payment failed");
+        order.setUpdatedAt(LocalDateTime.now());
+        Order saved = orderRepository.save(order);
+
+        List<SubOrder> subOrders = subOrderRepository.findByOrderIdOrderByCreatedAtAsc(order.getId());
+        for (SubOrder so : subOrders) {
+            so.setStatus(OrderStatus.CANCELLED);
+            so.setCancellationReason(reason != null ? reason : "Payment failed");
+            so.setUpdatedAt(LocalDateTime.now());
+        }
+        if (!subOrders.isEmpty()) {
+            subOrderRepository.saveAll(subOrders);
+        }
+
+        orderTrackingRepository.save(new OrderTracking(
+                saved,
+                OrderStatus.CANCELLED,
+                "Order Cancelled - Payment Failed",
+                reason != null ? reason : "Payment attempt failed or was declined by gateway."
+        ));
+
+        List<PaymentTransaction> pendingTxns =
+                paymentTransactionRepository.findByOrderIdAndStatus(order.getId(), PaymentStatus.PENDING);
+        for (PaymentTransaction pt : pendingTxns) {
+            pt.setStatus(PaymentStatus.FAILED);
+            pt.setUpdatedAt(LocalDateTime.now());
+        }
+        if (!pendingTxns.isEmpty()) {
+            paymentTransactionRepository.saveAll(pendingTxns);
+        }
+
+        log.info("Order {} cancelled and stock restored due to payment failure", order.getOrderNumber());
     }
 }

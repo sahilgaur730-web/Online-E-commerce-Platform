@@ -1,12 +1,12 @@
 package com.shopkart.service;
 
-import com.shopkart.common.BadRequestException;
-import com.shopkart.common.ResourceNotFoundException;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.ReviewCreateRequest;
 import com.shopkart.dto.ReviewDto;
-import com.shopkart.model.Product;
-import com.shopkart.model.Review;
-import com.shopkart.model.User;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.Review;
+import com.shopkart.entity.User;
 import com.shopkart.repository.OrderItemRepository;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.repository.ReviewRepository;

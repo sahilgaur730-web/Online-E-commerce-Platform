@@ -8,6 +8,7 @@ import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.ProductService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,6 +24,7 @@ import java.util.Map;
  */
 @RestController
 @RequestMapping("/api/seller/products")
+@PreAuthorize("hasAnyRole('SELLER', 'ADMIN')")
 public class SellerProductController {
 
     private final ProductService productService;
