@@ -13,7 +13,7 @@ function getEvaluatedStreak() {
 
         const d1 = new Date(lastDate.getFullYear(), lastDate.getMonth(), lastDate.getDate());
         const d2 = new Date(today.getFullYear(), today.getMonth(), today.getDate());
-        const diffDays = Math.round((d2 - d1) / (1000 * 60 * 60 * 24));
+        const diffDays = Math.round((d2.getTime() - d1.getTime()) / (1000 * 60 * 60 * 24));
 
         if (isToday) {
           return { ...parsed, claimedToday: true };
@@ -37,7 +37,7 @@ function getEvaluatedStreak() {
   };
 }
 
-export function DailyStreakModal({ isOpen, onClose, onCoinsClaimed }) {
+export function DailyStreakModal({ isOpen, onClose, onCoinsClaimed = undefined }) {
   const [streakData, setStreakData] = useState(getEvaluatedStreak);
   const [isClaiming, setIsClaiming] = useState(false);
 

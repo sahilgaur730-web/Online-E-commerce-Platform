@@ -5,13 +5,33 @@ const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
-  const [token, setToken] = useState(localStorage.getItem('shopkart_token'));
+  const [token, setToken] = useState(() => {
+    try {
+      return localStorage.getItem('shopkart_token');
+    } catch {
+      return null;
+    }
+  });
   const [loading, setLoading] = useState(true);
 
   const logout = useCallback(() => {
-    localStorage.removeItem('shopkart_token');
+    try {
+      localStorage.removeItem('shopkart_token');
+      localStorage.removeItem('shopkart_user');
+    } catch {
+      // ignore storage errors
+    }
     setToken(null);
     setUser(null);
+  }, []);
+
+  useEffect(() => {
+    const handleAuthExpired = () => {
+      setToken(null);
+      setUser(null);
+    };
+    window.addEventListener('shopkart:auth_expired', handleAuthExpired);
+    return () => window.removeEventListener('shopkart:auth_expired', handleAuthExpired);
   }, []);
 
   useEffect(() => {

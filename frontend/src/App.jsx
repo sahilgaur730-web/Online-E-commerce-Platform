@@ -183,10 +183,7 @@ function MainApp() {
         )}
 
         {currentView === 'orders' && (
-          <OrdersPage
-            onViewOrder={handleViewOrder}
-            onViewProduct={handleSelectProduct}
-          />
+          <OrdersPage onViewOrder={handleViewOrder} />
         )}
 
         {currentView === 'order_detail' && (

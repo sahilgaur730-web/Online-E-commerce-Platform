@@ -38,9 +38,13 @@ public class GenericCache<K, V> {
     }
 
     public Optional<V> get(K key) {
-        if (key == null) return Optional.empty();
+        if (key == null) {
+            return Optional.empty();
+        }
         CacheEntry<V> entry = store.get(key);
-        if (entry == null) return Optional.empty();
+        if (entry == null) {
+            return Optional.empty();
+        }
 
         if (entry.isExpired()) {
             store.remove(key, entry);

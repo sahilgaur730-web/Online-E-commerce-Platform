@@ -4,6 +4,16 @@ import { useAuth } from './AuthContext';
 
 const CartContext = createContext(null);
 
+function readGuestCart() {
+  try {
+    const raw = localStorage.getItem('shopkart_guest_cart');
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
 export function CartProvider({ children }) {
   const { isAuthenticated } = useAuth();
   const [cart, setCart] = useState({
@@ -51,14 +61,14 @@ export function CartProvider({ children }) {
   const fetchCart = useCallback(async () => {
     if (!isAuthenticated) {
       // Guest cart from local storage
-      const local = JSON.parse(localStorage.getItem('shopkart_guest_cart') || '[]');
+      const local = readGuestCart();
       calculateGuestCart(local);
       return;
     }
     try {
       setLoading(true);
       // Merge any pending guest cart items into server cart
-      const guestItems = JSON.parse(localStorage.getItem('shopkart_guest_cart') || '[]');
+      const guestItems = readGuestCart();
       if (guestItems && guestItems.length > 0) {
         for (const item of guestItems) {
           try {
@@ -89,7 +99,7 @@ export function CartProvider({ children }) {
       return updated;
     } else {
       // Guest cart
-      const local = JSON.parse(localStorage.getItem('shopkart_guest_cart') || '[]');
+      const local = readGuestCart();
       const existing = local.find((i) => i.productId === product.id);
       if (existing) {
         existing.quantity += quantity;
@@ -118,7 +128,7 @@ export function CartProvider({ children }) {
       setCart(updated);
       return updated;
     } else {
-      let local = JSON.parse(localStorage.getItem('shopkart_guest_cart') || '[]');
+      let local = readGuestCart();
       if (quantity <= 0) {
         local = local.filter((i) => i.id !== cartItemId);
       } else {
@@ -136,7 +146,7 @@ export function CartProvider({ children }) {
       setCart(updated);
       return updated;
     } else {
-      let local = JSON.parse(localStorage.getItem('shopkart_guest_cart') || '[]');
+      let local = readGuestCart();
       local = local.filter((i) => i.id !== cartItemId);
       localStorage.setItem('shopkart_guest_cart', JSON.stringify(local));
       calculateGuestCart(local);

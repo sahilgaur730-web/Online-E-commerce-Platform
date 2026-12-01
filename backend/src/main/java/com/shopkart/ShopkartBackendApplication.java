@@ -12,7 +12,7 @@ import org.springframework.scheduling.annotation.EnableScheduling;
 @EnableSpringDataWebSupport(pageSerializationMode = EnableSpringDataWebSupport.PageSerializationMode.VIA_DTO)
 public class ShopkartBackendApplication {
 
-	public static void main(String[] args) {
-		SpringApplication.run(ShopkartBackendApplication.class, args);
-	}
+    public static void main(String[] args) {
+        SpringApplication.run(ShopkartBackendApplication.class, args);
+    }
 }

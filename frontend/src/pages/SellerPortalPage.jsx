@@ -234,10 +234,11 @@ export function SellerPortalPage({ onViewProduct }) {
   };
 
   const handleRestockProduct = async (productId, currentStock) => {
-    const qty = prompt(`Enter new stock quantity for this item (current: ${currentStock}):`, currentStock + 20);
-    if (qty !== null && !isNaN(qty)) {
+    const qty = prompt(`Enter new stock quantity for this item (current: ${currentStock}):`, String(currentStock + 20));
+    const parsedQty = qty !== null && qty.trim() !== '' ? Number(qty) : NaN;
+    if (!Number.isNaN(parsedQty) && Number.isInteger(parsedQty) && parsedQty >= 0) {
       try {
-        await api.updateProductStock(productId, Number(qty));
+        await api.updateProductStock(productId, parsedQty);
         loadSellerData();
       } catch (err) {
         alert(err.message || 'Failed to update stock');

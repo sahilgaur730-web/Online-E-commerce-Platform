@@ -102,7 +102,9 @@ public class FlashDealService {
         Instant end = req.getEndTime() != null ? req.getEndTime() : now.plus(24, ChronoUnit.HOURS);
 
         BigDecimal orig = req.getOriginalPrice() != null ? req.getOriginalPrice() : product.getOriginalPrice();
-        if (orig == null) orig = product.getPrice();
+        if (orig == null) {
+            orig = product.getPrice();
+        }
 
         int discount = req.getDiscountPercentage();
         if (discount <= 0 && orig.compareTo(BigDecimal.ZERO) > 0 && orig.compareTo(req.getDealPrice()) > 0) {
@@ -125,8 +127,12 @@ public class FlashDealService {
         // Synchronize product catalog price and deal status
         product.setPrice(req.getDealPrice());
         product.setDealOfTheDay(true);
-        if (orig != null) product.setOriginalPrice(orig);
-        if (discount > 0) product.setDiscountPercentage(discount);
+        if (orig != null) {
+            product.setOriginalPrice(orig);
+        }
+        if (discount > 0) {
+            product.setDiscountPercentage(discount);
+        }
         productRepository.save(product);
 
         FlashDeal saved = flashDealRepository.save(deal);
@@ -159,7 +165,9 @@ public class FlashDealService {
 
     @Transactional
     public void recordPurchase(Long productId, int quantity) {
-        if (productId == null || quantity <= 0) return;
+        if (productId == null || quantity <= 0) {
+            return;
+        }
         Instant now = Instant.now();
         List<FlashDeal> activeDeals = flashDealRepository.findActiveDeals(now);
         for (FlashDeal deal : activeDeals) {

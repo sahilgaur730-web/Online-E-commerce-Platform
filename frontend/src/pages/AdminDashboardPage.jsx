@@ -211,10 +211,11 @@ export function AdminDashboardPage({ onViewOrder }) {
   };
 
   const handleRestock = async (productId, current) => {
-    const qty = prompt('Enter units to restock:', current + 25);
-    if (qty !== null && !isNaN(qty)) {
+    const qty = prompt('Enter units to restock:', String(current + 25));
+    const parsedQty = qty !== null && qty.trim() !== '' ? Number(qty) : NaN;
+    if (!Number.isNaN(parsedQty) && Number.isInteger(parsedQty) && parsedQty >= 0) {
       try {
-        await api.updateProductStock(productId, Number(qty));
+        await api.updateProductStock(productId, parsedQty);
         loadAdminData();
         alert('Stock updated successfully');
       } catch (err) {
@@ -1268,8 +1269,8 @@ export function AdminDashboardPage({ onViewOrder }) {
                     setNewDealForm((prev) => ({
                       ...prev,
                       productId: e.target.value,
-                      dealPrice: selected ? Math.round(selected.price * 0.8) : prev.dealPrice,
-                      originalPrice: selected ? selected.price : prev.originalPrice,
+                      dealPrice: selected ? String(Math.round(selected.price * 0.8)) : prev.dealPrice,
+                      originalPrice: selected ? String(selected.price) : prev.originalPrice,
                     }));
                   }}
                   className="w-full p-2.5 border border-gray-300 rounded focus:border-[#0A3B74] focus:outline-none"

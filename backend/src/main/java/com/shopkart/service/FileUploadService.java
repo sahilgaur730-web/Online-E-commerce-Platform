@@ -126,15 +126,25 @@ public class FileUploadService {
     }
 
     private static boolean isValidImageMagicBytes(byte[] header) {
-        if (header == null || header.length < 4) return false;
+        if (header == null || header.length < 4) {
+            return false;
+        }
         // JPEG: FF D8 FF
-        if ((header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF) return true;
+        if ((header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF) {
+            return true;
+        }
         // PNG: 89 50 4E 47
-        if ((header[0] & 0xFF) == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47) return true;
+        if ((header[0] & 0xFF) == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47) {
+            return true;
+        }
         // GIF: 47 49 46 38 ('GIF8')
-        if (header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x48) return true;
+        if (header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38) {
+            return true;
+        }
         // WEBP: RIFF (first 4 bytes 52 49 46 46)
-        if (header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46) return true;
+        if (header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46) {
+            return true;
+        }
         return false;
     }
 }

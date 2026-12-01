@@ -88,9 +88,15 @@ public class PaymentTransaction {
 
     @PrePersist
     public void prePersist() {
-        if (createdAt == null) createdAt = LocalDateTime.now();
-        if (updatedAt == null) updatedAt = LocalDateTime.now();
-        if (currency == null) currency = "INR";
+        if (createdAt == null) {
+            createdAt = LocalDateTime.now();
+        }
+        if (updatedAt == null) {
+            updatedAt = LocalDateTime.now();
+        }
+        if (currency == null) {
+            currency = "INR";
+        }
     }
 
     @PreUpdate

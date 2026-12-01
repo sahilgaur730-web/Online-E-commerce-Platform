@@ -299,9 +299,15 @@ public class ProductService {
     public ProductDto updateProductFlags(Long productId, Boolean featured, Boolean dealOfTheDay, Boolean topOffer, String adminEmail) {
         Product product = productRepository.findById(productId)
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + productId));
-        if (featured != null) product.setFeatured(featured);
-        if (dealOfTheDay != null) product.setDealOfTheDay(dealOfTheDay);
-        if (topOffer != null) product.setTopOffer(topOffer);
+        if (featured != null) {
+            product.setFeatured(featured);
+        }
+        if (dealOfTheDay != null) {
+            product.setDealOfTheDay(dealOfTheDay);
+        }
+        if (topOffer != null) {
+            product.setTopOffer(topOffer);
+        }
         product.setUpdatedAt(LocalDateTime.now());
         Product saved = productRepository.save(product);
         auditService.log("PRODUCT_FLAGS_UPDATED", adminEmail,

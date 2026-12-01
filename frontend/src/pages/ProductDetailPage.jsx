@@ -160,7 +160,7 @@ export function ProductDetailPage({
     const startRect = startEl.getBoundingClientRect();
     const cartRect = cartBtn
       ? cartBtn.getBoundingClientRect()
-      : { left: window.innerWidth - 60, top: 15 };
+      : { left: window.innerWidth - 60, top: 15, width: 0, height: 0 };
 
     setProjectile({
       startX: startRect.left + startRect.width / 2 - 28,

@@ -127,8 +127,12 @@ public class AuthService {
             user.setPhone(dto.getPhone());
         }
         if (user.getRole() == Role.SELLER) {
-            if (dto.getStoreName() != null) user.setStoreName(dto.getStoreName());
-            if (dto.getStoreDescription() != null) user.setStoreDescription(dto.getStoreDescription());
+            if (dto.getStoreName() != null) {
+                user.setStoreName(dto.getStoreName());
+            }
+            if (dto.getStoreDescription() != null) {
+                user.setStoreDescription(dto.getStoreDescription());
+            }
         }
 
         user = userRepository.save(user);

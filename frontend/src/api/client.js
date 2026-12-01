@@ -76,7 +76,7 @@ export async function apiRequest(endpoint, options = {}) {
     return data?.data !== undefined ? data.data : data;
   } catch (error) {
     clearTimeout(timeoutId);
-    if (error.name === 'AbortError') {
+    if (error?.name === 'AbortError') {
       const timeoutErr = new Error(`Request timed out after ${timeoutMs / 1000}s. Please check your connection.`);
       timeoutErr.status = 408;
       throw timeoutErr;
@@ -265,20 +265,49 @@ export const api = {
     const formData = new FormData();
     formData.append('file', file);
     const token = localStorage.getItem('shopkart_token');
-    const headers = {};
-    if (token) {
-      headers['Authorization'] = `Bearer ${token}`;
+    const headers = token ? { Authorization: `Bearer ${token}` } : undefined;
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 30000);
+    try {
+      const res = await fetch(`${BASE_URL}/seller/upload`, {
+        method: 'POST',
+        headers,
+        body: formData,
+        signal: controller.signal,
+      });
+      clearTimeout(timeoutId);
+
+      if (res.status === 401) {
+        localStorage.removeItem('shopkart_token');
+        localStorage.removeItem('shopkart_user');
+        if (typeof window !== 'undefined') {
+          window.dispatchEvent(new CustomEvent('shopkart:auth_expired'));
+        }
+      }
+
+      const contentType = res.headers?.get?.('content-type') || '';
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const err = new Error(data?.message || 'Failed to upload image');
+        err.status = res.status;
+        err.data = data;
+        throw err;
+      }
+      if (res.status !== 204 && data === null && !contentType.includes('application/json')) {
+        const invalidErr = new Error('Backend API did not return a JSON response');
+        invalidErr.status = 502;
+        throw invalidErr;
+      }
+      return data?.data !== undefined ? data.data : data;
+    } catch (error) {
+      clearTimeout(timeoutId);
+      if (error?.name === 'AbortError') {
+        const timeoutErr = new Error('Image upload timed out. Please try again.');
+        timeoutErr.status = 408;
+        throw timeoutErr;
+      }
+      throw error;
     }
-    const res = await fetch(`${BASE_URL}/seller/upload`, {
-      method: 'POST',
-      headers,
-      body: formData,
-    });
-    const data = await res.json().catch(() => null);
-    if (!res.ok) {
-      throw new Error(data?.message || 'Failed to upload image');
-    }
-    return data?.data !== undefined ? data.data : data;
   },
   getSellerDashboard: () => apiRequest('/seller/dashboard'),
 

@@ -50,7 +50,10 @@ public class AddressService {
         if (existing.isEmpty() || dto.isDefault()) {
             address.setDefault(true);
             if (dto.isDefault()) {
-                existing.forEach(a -> { a.setDefault(false); addressRepository.save(a); });
+                existing.forEach(a -> {
+                    a.setDefault(false);
+                    addressRepository.save(a);
+                });
             }
         }
 
@@ -74,7 +77,10 @@ public class AddressService {
 
         if (dto.isDefault() && !address.isDefault()) {
             List<Address> existing = addressRepository.findByUserIdOrderByIsDefaultDescCreatedAtDesc(userId);
-            existing.forEach(a -> { a.setDefault(false); addressRepository.save(a); });
+            existing.forEach(a -> {
+                a.setDefault(false);
+                addressRepository.save(a);
+            });
             address.setDefault(true);
         }
 
