@@ -1,0 +1,19 @@
+# Ignore backend, local dependencies, and agent artifacts when uploading via Vercel CLI
+.git
+.agent
+.agents
+.mvn
+.next
+backend
+docs
+node_modules
+prisma
+src
+supabase
+frontend/node_modules
+frontend/dist
+target
+.env
+.env.*
+!.env.example
+!frontend/.env.example

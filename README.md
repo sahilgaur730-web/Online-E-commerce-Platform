@@ -559,6 +559,15 @@ npm run dev
 ```
 The React 19 web client runs at `http://localhost:5173`.
 
+### 4. Deploy Frontend to Vercel
+
+Both repository-root imports (`./`) and monorepo subfolder imports (`frontend`) are pre-configured via [`vercel.json`](vercel.json) and [`frontend/vercel.json`](frontend/vercel.json):
+
+1. Import the repository in **Vercel** (keep Root Directory as `./`, or set it to `frontend`).
+2. *(Optional)* Set `VITE_API_URL` in **Project Settings -> Environment Variables** to your hosted Spring Boot backend URL (e.g. `https://shopkart-backend.onrender.com`). When omitted, the app serves an interactive catalog, cart, and search preview using built-in fallback data.
+3. On your Spring Boot backend, add your Vercel domain to `CORS_ALLOWED_ORIGINS` (e.g. `https://your-app.vercel.app`).
+4. Deploy directly from the dashboard or CLI (`npx vercel --prod`).
+
 ---
 
 ## 📊 Invigilator Review 2 Remediation Summary Table

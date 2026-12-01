@@ -21,6 +21,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../api/client';
+import { filterFallbackProducts } from '../data/fallbackProducts';
 
 export function Navbar({
   onSearch,
@@ -209,10 +210,16 @@ export function Navbar({
       try {
         setSearchLoading(true);
         const data = await api.getProducts({ keyword: searchTerm.trim(), size: 5 });
-        const list = Array.isArray(data) ? data : data?.content || [];
-        setSuggestedProducts(list.slice(0, 5));
+        if (data === null || data === undefined) {
+          const fallback = filterFallbackProducts({ keyword: searchTerm.trim(), size: 5 });
+          setSuggestedProducts((fallback?.content || []).slice(0, 5));
+        } else {
+          const list = Array.isArray(data) ? data : data?.content || [];
+          setSuggestedProducts(list.slice(0, 5));
+        }
       } catch {
-        setSuggestedProducts([]);
+        const fallback = filterFallbackProducts({ keyword: searchTerm.trim(), size: 5 });
+        setSuggestedProducts((fallback?.content || []).slice(0, 5));
       } finally {
         setSearchLoading(false);
       }

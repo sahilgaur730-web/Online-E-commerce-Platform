@@ -1,5 +1,10 @@
-// API client connecting to Spring Boot backend
-const BASE_URL = '/api';
+// API client connecting to Spring Boot backend (supports VITE_API_URL for Vercel/remote hosting)
+const rawApiUrl = (import.meta.env?.VITE_API_URL || '').trim().replace(/\/+$/, '');
+export const BASE_URL = rawApiUrl
+  ? rawApiUrl.endsWith('/api')
+    ? rawApiUrl
+    : `${rawApiUrl}/api`
+  : '/api';
 
 export function generateUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -51,6 +56,7 @@ export async function apiRequest(endpoint, options = {}) {
       }
     }
 
+    const contentType = response.headers?.get?.('content-type') || '';
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
@@ -59,6 +65,12 @@ export async function apiRequest(endpoint, options = {}) {
       err.status = response.status;
       err.data = data;
       throw err;
+    }
+
+    if (response.status !== 204 && data === null && !contentType.includes('application/json')) {
+      const invalidErr = new Error('Backend API did not return a JSON response');
+      invalidErr.status = 502;
+      throw invalidErr;
     }
 
     return data?.data !== undefined ? data.data : data;
@@ -257,7 +269,7 @@ export const api = {
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
-    const res = await fetch('/api/seller/upload', {
+    const res = await fetch(`${BASE_URL}/seller/upload`, {
       method: 'POST',
       headers,
       body: formData,
