@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 import {
   ShieldCheck,
   Users,
@@ -1068,8 +1069,14 @@ export function AdminDashboardPage({ onViewOrder }) {
                       <td className="p-3">
                         <div className="flex items-center gap-2.5">
                           <img
-                            src={d.primaryImage || 'https://placehold.co/40x40'}
+                            src={d.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                             alt=""
+                            onError={(e) =>
+                              handleImageError(e, {
+                                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                                label: d.productBrand || d.productTitle || 'Deal',
+                              })
+                            }
                             className="w-9 h-9 object-contain rounded border border-gray-200 bg-white p-0.5"
                           />
                           <div>
@@ -1182,8 +1189,14 @@ export function AdminDashboardPage({ onViewOrder }) {
                       <td className="p-3">
                         <div className="flex items-center gap-2.5">
                           <img
-                            src={p.primaryImage || 'https://placehold.co/40x40'}
+                            src={p.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                             alt=""
+                            onError={(e) =>
+                              handleImageError(e, {
+                                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                                label: p.brand || p.title || 'Product',
+                              })
+                            }
                             className="w-9 h-9 object-contain rounded border border-gray-200 bg-white p-0.5"
                           />
                           <div>
@@ -1459,6 +1472,12 @@ export function AdminDashboardPage({ onViewOrder }) {
                         <img
                           src={item.productImageUrl}
                           alt=""
+                          onError={(e) =>
+                            handleImageError(e, {
+                              fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                              label: item.productName || 'Order Item',
+                            })
+                          }
                           className="w-10 h-10 object-contain rounded bg-white border p-0.5"
                         />
                       )}

@@ -134,7 +134,7 @@ test('handleImageError handles null/empty events, secondary fallback transitions
   assert.notEqual(img.onerror, null);
 
   // Stage 2: when secondary fallback also fails, clears onerror to prevent loop and assigns SVG data URI
-  handleImageError(
+  const terminalResult = handleImageError(
     { currentTarget: img },
     {
       fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
@@ -143,10 +143,38 @@ test('handleImageError handles null/empty events, secondary fallback transitions
     }
   );
   assert.equal(img.onerror, null);
+  assert.equal(img.dataset.fallbackStage, 'terminal');
+  assert.equal(terminalResult, img.src);
   assert.ok(img.src.startsWith('data:image/svg+xml;charset=UTF-8,'));
   const decodedSvg = decodeURIComponent(img.src.replace('data:image/svg+xml;charset=UTF-8,', ''));
   assert.ok(decodedSvg.includes('&lt;Pro&gt; &amp; &quot;Max&quot;'), 'XML characters must be escaped');
   assert.ok(decodedSvg.includes('#0F2557'), 'Hero variant must use dark gradient palette');
+
+  // Stage 3: repeated React onError on terminal SVG does not mutate or loop
+  const terminalSrc = img.src;
+  const loopGuardResult = handleImageError(
+    { currentTarget: img },
+    {
+      fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+      label: 'Different Label',
+      variant: 'product',
+    }
+  );
+  assert.equal(img.src, terminalSrc);
+  assert.equal(loopGuardResult, terminalSrc);
+
+  // Stage 4: when React updates src to a brand-new URL on a reused <img>, fallback resets cleanly
+  img.src = 'https://broken.example.com/another-404.jpg';
+  const resetResult = handleImageError(
+    { currentTarget: img },
+    {
+      fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+      label: 'Fresh Item',
+    }
+  );
+  assert.equal(img.dataset.fallbackStage, 'secondary');
+  assert.equal(img.src, DEFAULT_PRODUCT_IMAGE_URL);
+  assert.equal(resetResult, DEFAULT_PRODUCT_IMAGE_URL);
 
   // Product variant SVG
   const productSvgUri = createFallbackSvgDataUri('', 'product');
@@ -156,4 +184,55 @@ test('handleImageError handles null/empty events, secondary fallback transitions
   );
   assert.ok(decodedProdSvg.includes('ShopKart'), 'Empty label must default to ShopKart');
   assert.ok(decodedProdSvg.includes('#F8FAFC'), 'Product variant must use light palette');
+});
+
+test('Every <img> in frontend components/pages has onError handling, no placehold.co URLs remain, and ProductDetailPage loupe zoom syncs fallback state', () => {
+  function walk(dir) {
+    let files = [];
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) files = files.concat(walk(fullPath));
+      else files.push(fullPath);
+    }
+    return files;
+  }
+
+  const allSourceFiles = [
+    ...walk(frontendSrcDir).filter((f) => !f.includes(`${path.sep}test${path.sep}`)),
+    ...walk(path.resolve(repoRootDir, 'backend/src')),
+  ];
+
+  for (const filePath of allSourceFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    assert.ok(
+      !content.includes('placehold.co'),
+      `${path.relative(repoRootDir, filePath)} must not reference placehold.co`
+    );
+  }
+
+  const uiFiles = [
+    ...walk(path.resolve(frontendSrcDir, 'components')),
+    ...walk(path.resolve(frontendSrcDir, 'pages')),
+  ].filter((f) => f.endsWith('.jsx') || f.endsWith('.js'));
+
+  for (const filePath of uiFiles) {
+    const content = fs.readFileSync(filePath, 'utf8');
+    const chunks = content.split(/<img\b/);
+    for (let i = 1; i < chunks.length; i += 1) {
+      const tagSnippet = chunks[i].slice(0, 600);
+      assert.ok(
+        tagSnippet.includes('onError='),
+        `<img> in ${path.relative(repoRootDir, filePath)} must define an onError fallback handler: <img${tagSnippet.slice(0, 120)}`
+      );
+    }
+  }
+
+  const pdpSource = fs.readFileSync(
+    path.resolve(frontendSrcDir, 'pages/ProductDetailPage.jsx'),
+    'utf8'
+  );
+  assert.ok(
+    pdpSource.includes('backgroundImage: `url("${displayMainImage}")`'),
+    'ProductDetailPage loupe zoom must use quoted resolved displayMainImage URL'
+  );
 });

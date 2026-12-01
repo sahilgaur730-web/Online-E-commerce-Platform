@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useAuth } from '../context/AuthContext';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 import {
   Store,
   Plus,
@@ -440,8 +441,14 @@ export function SellerPortalPage({ onViewProduct }) {
                     <td className="p-3.5">
                       <div className="flex items-center gap-2.5">
                         <img
-                          src={p.primaryImage || 'https://placehold.co/50x50'}
+                          src={p.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                           alt=""
+                          onError={(e) =>
+                            handleImageError(e, {
+                              fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                              label: p.brand || p.title || 'Product',
+                            })
+                          }
                           className="w-10 h-10 object-contain rounded-lg border border-slate-200 bg-white p-0.5"
                         />
                         <div>
@@ -779,8 +786,14 @@ export function SellerPortalPage({ onViewProduct }) {
                         <td className="p-3.5">
                           <div className="flex items-center gap-2.5">
                             <img
-                              src={p.primaryImage || 'https://placehold.co/50x50'}
+                              src={p.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                               alt=""
+                              onError={(e) =>
+                                handleImageError(e, {
+                                  fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                                  label: p.brand || p.title || 'Product',
+                                })
+                              }
                               className="w-10 h-10 object-contain rounded-lg border border-slate-200 bg-white p-0.5"
                             />
                             <div>
@@ -904,8 +917,14 @@ export function SellerPortalPage({ onViewProduct }) {
                       <td className="p-3">
                         <div className="flex items-center gap-2.5">
                           <img
-                            src={p.primaryImage || 'https://placehold.co/40x40'}
+                            src={p.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                             alt=""
+                            onError={(e) =>
+                              handleImageError(e, {
+                                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                                label: p.brand || p.title || 'Product',
+                              })
+                            }
                             className="w-8 h-8 object-contain rounded border border-slate-200 bg-white"
                           />
                           <span className="font-bold text-slate-900 line-clamp-1 max-w-xs">{p.title}</span>
@@ -1062,7 +1081,17 @@ export function SellerPortalPage({ onViewProduct }) {
                   <div className="flex flex-wrap gap-2.5 mt-3">
                     {productForm.imageUrls.map((url, idx) => (
                       <div key={idx} className="relative w-16 h-16 rounded-lg border border-slate-200 overflow-hidden bg-white p-1 group">
-                        <img src={url} alt="" className="w-full h-full object-contain" />
+                        <img
+                          src={url}
+                          alt=""
+                          onError={(e) =>
+                            handleImageError(e, {
+                              fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                              label: productForm.title || 'Product Preview',
+                            })
+                          }
+                          className="w-full h-full object-contain"
+                        />
                         <button
                           type="button"
                           onClick={() => setProductForm({

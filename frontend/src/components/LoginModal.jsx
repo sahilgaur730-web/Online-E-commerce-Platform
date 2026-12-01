@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, User, Lock, Mail, Phone, Store } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { handleImageError } from '../utils/imageFallback';
 
 export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
   const { login, register, loginDemo } = useAuth();
@@ -88,6 +89,12 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
             <img
               src="/logo.png"
               alt="ShopKart"
+              onError={(e) =>
+                handleImageError(e, {
+                  label: 'ShopKart',
+                  variant: 'hero',
+                })
+              }
               className="w-11 h-11 object-contain bg-white rounded-md p-1 shadow-sm"
             />
             <div>

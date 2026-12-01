@@ -287,6 +287,12 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                   <img
                     src={selectedImage}
                     alt="Query"
+                    onError={(e) =>
+                      handleImageError(e, {
+                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        label: selectedPreset?.name || 'Visual Search',
+                      })
+                    }
                     className="w-full h-full object-contain"
                   />
                   {isAnalyzing && <div className="visual-scan-beam" />}

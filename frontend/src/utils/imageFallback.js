@@ -26,20 +26,45 @@ export function createFallbackSvgDataUri(label = 'ShopKart', variant = 'product'
 
 export function handleImageError(event, options = {}) {
   const img = event?.currentTarget;
-  if (!img) return;
+  if (!img) return null;
+
+  if (!img.dataset) {
+    img.dataset = {};
+  }
 
   const { fallbackUrl, label = 'ShopKart', variant = 'product' } = options;
+  const currentSrc =
+    typeof img.getAttribute === 'function' ? img.getAttribute('src') : img.src;
+  const lastAssigned = img.dataset.fallbackAssignedSrc;
+  const isSameFallbackAssigned =
+    Boolean(lastAssigned) &&
+    (currentSrc === lastAssigned || img.src === lastAssigned);
+
+  if (!isSameFallbackAssigned) {
+    delete img.dataset.fallbackStage;
+  }
+
+  if (img.dataset.fallbackStage === 'terminal') {
+    img.onerror = null;
+    return currentSrc || img.src || null;
+  }
 
   if (
     fallbackUrl &&
     img.dataset.fallbackStage !== 'secondary' &&
+    currentSrc !== fallbackUrl &&
     img.src !== fallbackUrl
   ) {
     img.dataset.fallbackStage = 'secondary';
+    img.dataset.fallbackAssignedSrc = fallbackUrl;
     img.src = fallbackUrl;
-    return;
+    return fallbackUrl;
   }
 
+  const svgUri = createFallbackSvgDataUri(label, variant);
+  img.dataset.fallbackStage = 'terminal';
+  img.dataset.fallbackAssignedSrc = svgUri;
   img.onerror = null;
-  img.src = createFallbackSvgDataUri(label, variant);
+  img.src = svgUri;
+  return svgUri;
 }

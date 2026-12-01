@@ -70,7 +70,7 @@ public class CartService {
 
             String img = (p.getImages() != null && !p.getImages().isEmpty())
                     ? p.getImages().get(0).getImageUrl()
-                    : "https://placehold.co/100x100";
+                    : "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=80";
             dto.setImageUrl(img);
 
             BigDecimal linePrice = p.getPrice().multiply(BigDecimal.valueOf(item.getQuantity()));

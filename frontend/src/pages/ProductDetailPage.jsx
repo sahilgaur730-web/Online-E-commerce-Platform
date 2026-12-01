@@ -68,6 +68,7 @@ export function ProductDetailPage({
   // Loupe Zoom State
   const [isHoveringImage, setIsHoveringImage] = useState(false);
   const [loupePosition, setLoupePosition] = useState({ x: 0, y: 0, bgX: 0, bgY: 0 });
+  const [resolvedImageMap, setResolvedImageMap] = useState({});
   const imageContainerRef = useRef(null);
 
   // Fly-to-Cart Animation State
@@ -117,6 +118,7 @@ export function ProductDetailPage({
       }
     }
     if (productId) {
+      setResolvedImageMap({});
       loadProduct();
     }
   }, [productId]);
@@ -288,6 +290,18 @@ export function ProductDetailPage({
       ? product.imageUrls
       : [product.primaryImage];
 
+  const rawMainImage = activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL;
+  let displayMainImage = rawMainImage;
+  const seenResolvedUrls = new Set();
+  while (resolvedImageMap[displayMainImage] && !seenResolvedUrls.has(displayMainImage)) {
+    seenResolvedUrls.add(displayMainImage);
+    displayMainImage = resolvedImageMap[displayMainImage];
+  }
+  const alternateProductImage = images.find(
+    (imgUrl) => imgUrl && imgUrl !== displayMainImage && !resolvedImageMap[imgUrl]
+  );
+  const secondaryMainFallback = alternateProductImage || DEFAULT_PRODUCT_IMAGE_URL;
+
   // Dynamic price adjustment based on variant
   const variantStorageAdd =
     selectedStorage === '256GB' ? 4000 : selectedStorage === '512GB' ? 9000 : 0;
@@ -382,14 +396,20 @@ export function ProductDetailPage({
 
                 {/* Base Product Image */}
                 <img
-                  src={activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
+                  src={displayMainImage}
                   alt={product.title}
-                  onError={(e) =>
-                    handleImageError(e, {
-                      fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                  onError={(e) => {
+                    const failedSrc = displayMainImage;
+                    const nextSrc = handleImageError(e, {
+                      fallbackUrl: secondaryMainFallback,
                       label: product.brand || product.title,
-                    })
-                  }
+                    });
+                    if (nextSrc && nextSrc !== failedSrc) {
+                      setResolvedImageMap((prev) =>
+                        prev[failedSrc] === nextSrc ? prev : { ...prev, [failedSrc]: nextSrc }
+                      );
+                    }
+                  }}
                   className="max-h-full max-w-full object-contain transition duration-200"
                 />
 
@@ -398,7 +418,7 @@ export function ProductDetailPage({
                   <div
                     className="hidden lg:block absolute inset-0 pointer-events-none bg-no-repeat bg-white z-20"
                     style={{
-                      backgroundImage: `url(${activeImage || product.primaryImage})`,
+                      backgroundImage: `url("${displayMainImage}")`,
                       backgroundPosition: `${loupePosition.bgX}% ${loupePosition.bgY}%`,
                       backgroundSize: '220%',
                     }}
@@ -673,11 +693,11 @@ export function ProductDetailPage({
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <img
-                    src={activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
+                    src={displayMainImage}
                     alt=""
                     onError={(e) =>
                       handleImageError(e, {
-                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        fallbackUrl: secondaryMainFallback,
                         label: product.brand || product.title,
                       })
                     }
@@ -940,6 +960,12 @@ export function ProductDetailPage({
                           key={i}
                           src={url}
                           alt=""
+                          onError={(e) =>
+                            handleImageError(e, {
+                              fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                              label: 'Review Media',
+                            })
+                          }
                           className="w-12 h-12 object-cover rounded border"
                         />
                       ))}
@@ -1047,11 +1073,11 @@ export function ProductDetailPage({
       <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3 md:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
+            src={displayMainImage}
             alt=""
             onError={(e) =>
               handleImageError(e, {
-                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                fallbackUrl: secondaryMainFallback,
                 label: product.brand || product.title,
               })
             }

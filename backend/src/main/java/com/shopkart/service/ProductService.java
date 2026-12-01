@@ -353,7 +353,9 @@ public class ProductService {
             }
         }
         dto.setImageUrls(urls);
-        dto.setPrimaryImage(primary != null ? primary : "https://placehold.co/400x400/png?text=" + p.getTitle());
+        dto.setPrimaryImage(primary != null
+                ? primary
+                : "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=80");
 
         dto.setSpecifications(p.getSpecifications());
         dto.setFeatured(p.isFeatured());

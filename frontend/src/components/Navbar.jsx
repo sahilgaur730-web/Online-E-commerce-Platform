@@ -796,6 +796,12 @@ export function Navbar({
               <img
                 src="/logo.png"
                 alt="ShopKart"
+                onError={(e) =>
+                  handleImageError(e, {
+                    label: 'ShopKart',
+                    variant: 'hero',
+                  })
+                }
                 className="w-10 h-10 object-contain rounded-md bg-white p-0.5 shadow-xs shrink-0"
               />
               <div className="flex flex-col justify-center leading-none">
@@ -944,6 +950,12 @@ export function Navbar({
               <img
                 src="/logo.png"
                 alt="ShopKart"
+                onError={(e) =>
+                  handleImageError(e, {
+                    label: 'ShopKart',
+                    variant: 'hero',
+                  })
+                }
                 className="w-8 h-8 object-contain rounded-md bg-white p-0.5 shadow-xs shrink-0"
               />
               <span className="font-black text-xl tracking-tight text-white whitespace-nowrap">
@@ -1023,6 +1035,12 @@ export function Navbar({
                 <img
                   src="/logo.png"
                   alt="ShopKart"
+                  onError={(e) =>
+                    handleImageError(e, {
+                      label: 'ShopKart',
+                      variant: 'hero',
+                    })
+                  }
                   className="w-8 h-8 object-contain rounded bg-white p-0.5"
                 />
                 <span className="font-black text-lg tracking-tight">
