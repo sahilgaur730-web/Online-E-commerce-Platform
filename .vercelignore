@@ -11,7 +11,8 @@
 /supabase/
 /target/
 /E-COMM/
-node_modules/
+/node_modules/
+/frontend/node_modules/
 /frontend/dist/
 .env
 .env.*
