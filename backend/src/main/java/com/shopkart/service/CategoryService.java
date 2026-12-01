@@ -19,12 +19,12 @@ public class CategoryService {
         this.categoryRepository = categoryRepository;
     }
 
-    @Cacheable(value = "categories", key = "'topLevel'")
+    @Cacheable(value = "categories", key = "'topLevel'", unless = "#result == null || #result.isEmpty()")
     public List<Category> getTopLevelCategories() {
         return categoryRepository.findByParentIsNullOrderByDisplayOrderAsc();
     }
 
-    @Cacheable(value = "categories", key = "'all'")
+    @Cacheable(value = "categories", key = "'all'", unless = "#result == null || #result.isEmpty()")
     public List<Category> getAllCategories() {
         return categoryRepository.findAllByOrderByDisplayOrderAsc();
     }

@@ -113,21 +113,21 @@ public class ProductService {
         return toDto(product);
     }
 
-    @Cacheable(value = "products", key = "'featured'")
+    @Cacheable(value = "products", key = "'featured'", unless = "#result == null || #result.isEmpty()")
     public List<ProductDto> getFeaturedProducts() {
         return productRepository.findByFeaturedTrue().stream()
                 .map(this::toDto)
                 .collect(Collectors.toList());
     }
 
-    @Cacheable(value = "products", key = "'deals'")
+    @Cacheable(value = "products", key = "'deals'", unless = "#result == null || #result.isEmpty()")
     public List<ProductDto> getDealsOfTheDay() {
         return productRepository.findByDealOfTheDayTrue().stream()
                 .map(this::toDto)
                 .collect(Collectors.toList());
     }
 
-    @Cacheable(value = "products", key = "'topOffers'")
+    @Cacheable(value = "products", key = "'topOffers'", unless = "#result == null || #result.isEmpty()")
     public List<ProductDto> getTopOffers() {
         return productRepository.findByTopOfferTrue().stream()
                 .map(this::toDto)
