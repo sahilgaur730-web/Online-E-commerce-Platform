@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { handleImageError } from '../utils/imageFallback';
 
 const SLIDES = [
   {
@@ -12,6 +13,7 @@ const SLIDES = [
     bg: 'from-[#0A3B74] to-[#1E56A0]',
     accentColor: 'text-[#FFE500]',
     image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
+    fallbackImage: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
     category: 'electronics',
   },
   {
@@ -23,7 +25,8 @@ const SLIDES = [
     cta: 'Explore Smartphones',
     bg: 'from-[#1A237E] to-[#283593]',
     accentColor: 'text-[#00E5FF]',
-    image: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=800&q=80',
+    image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
+    fallbackImage: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=800&q=80',
     category: 'mobiles',
   },
   {
@@ -36,6 +39,7 @@ const SLIDES = [
     bg: 'from-[#1B5E20] to-[#2E7D32]',
     accentColor: 'text-[#FFE082]',
     image: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=800&q=80',
+    fallbackImage: 'https://images.unsplash.com/photo-1461151304267-38535e780c79?w=800&q=80',
     category: 'appliances',
   },
 ];
@@ -85,8 +89,16 @@ export function HeroCarousel({ onSelectCategory }) {
           <div className="shrink-0 relative">
             <div className="w-64 h-48 sm:h-52 md:w-80 md:h-64 rounded-sm overflow-hidden bg-black/20 p-2 shadow-lg">
               <img
+                key={slide.id}
                 src={slide.image}
                 alt={slide.title}
+                onError={(e) =>
+                  handleImageError(e, {
+                    fallbackUrl: slide.fallbackImage,
+                    label: slide.title,
+                    variant: 'hero',
+                  })
+                }
                 className="w-full h-full object-cover rounded-sm transform hover:scale-105 transition duration-500"
               />
             </div>

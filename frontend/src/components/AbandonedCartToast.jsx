@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function AbandonedCartToast({ onResumeCheckout }) {
   const { cart } = useCart();
@@ -35,8 +36,14 @@ export function AbandonedCartToast({ onResumeCheckout }) {
 
       <div className="w-12 h-12 rounded bg-gray-50 border border-gray-200 shrink-0 p-1 flex items-center justify-center">
         <img
-          src={firstItem.imageUrl || firstItem.primaryImage}
+          src={firstItem.imageUrl || firstItem.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
           alt={firstItem.title || 'Cart product'}
+          onError={(e) =>
+            handleImageError(e, {
+              fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+              label: firstItem.title || 'Cart product',
+            })
+          }
           className="max-h-full max-w-full object-contain"
         />
       </div>

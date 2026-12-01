@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 const PRESET_SAMPLES = [
   {
@@ -259,6 +260,12 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                       <img
                         src={preset.image}
                         alt={preset.name}
+                        onError={(e) =>
+                          handleImageError(e, {
+                            fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                            label: preset.name,
+                          })
+                        }
                         className="w-12 h-12 object-cover rounded bg-gray-100 shrink-0 group-hover:scale-105 transition"
                       />
                       <div className="min-w-0">
@@ -346,8 +353,14 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                         >
                           <div className="flex gap-3">
                             <img
-                              src={product.primaryImage || (product.imageUrls && product.imageUrls[0])}
+                              src={product.primaryImage || (product.imageUrls && product.imageUrls[0]) || DEFAULT_PRODUCT_IMAGE_URL}
                               alt=""
+                              onError={(e) =>
+                                handleImageError(e, {
+                                  fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                                  label: product.brand || product.title,
+                                })
+                              }
                               className="w-18 h-18 object-contain rounded bg-white border border-gray-100 shrink-0"
                             />
                             <div className="min-w-0 flex-1">

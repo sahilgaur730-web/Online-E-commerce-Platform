@@ -25,6 +25,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { FlyToCartProjectile } from '../components/FlyToCartProjectile';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function ProductDetailPage({
   productId,
@@ -342,7 +343,17 @@ export function ProductDetailPage({
                           : 'border-gray-200 hover:border-gray-400'
                       }`}
                     >
-                      <img src={img} alt="" className="w-full h-full object-contain" />
+                      <img
+                        src={img}
+                        alt=""
+                        onError={(e) =>
+                          handleImageError(e, {
+                            fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                            label: product.brand || product.title,
+                          })
+                        }
+                        className="w-full h-full object-contain"
+                      />
                     </button>
                   ))}
                 </div>
@@ -371,8 +382,14 @@ export function ProductDetailPage({
 
                 {/* Base Product Image */}
                 <img
-                  src={activeImage || product.primaryImage}
+                  src={activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                   alt={product.title}
+                  onError={(e) =>
+                    handleImageError(e, {
+                      fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                      label: product.brand || product.title,
+                    })
+                  }
                   className="max-h-full max-w-full object-contain transition duration-200"
                 />
 
@@ -656,8 +673,14 @@ export function ProductDetailPage({
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <img
-                    src={activeImage || product.primaryImage}
+                    src={activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
                     alt=""
+                    onError={(e) =>
+                      handleImageError(e, {
+                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        label: product.brand || product.title,
+                      })
+                    }
                     className="w-12 h-12 object-contain bg-white rounded border border-gray-200 p-1"
                   />
                   <span className="text-gray-400 font-black">+</span>
@@ -1024,8 +1047,14 @@ export function ProductDetailPage({
       <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3 md:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
-            src={activeImage || product.primaryImage}
+            src={activeImage || product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
             alt=""
+            onError={(e) =>
+              handleImageError(e, {
+                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                label: product.brand || product.title,
+              })
+            }
             className="w-10 h-10 object-contain rounded bg-white border border-gray-100 shrink-0"
           />
           <div className="min-w-0">

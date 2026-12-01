@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { api } from '../api/client';
 import { Package, Search, ChevronRight, CheckCircle, Clock, XCircle } from 'lucide-react';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function OrdersPage({ onViewOrder }) {
   const [orders, setOrders] = useState([]);
@@ -105,8 +106,14 @@ export function OrdersPage({ onViewOrder }) {
               <div className="flex items-start gap-4 flex-1">
                 <div className="w-20 h-20 bg-white border border-gray-100 rounded p-1 flex items-center justify-center shrink-0">
                   <img
-                    src={order.items?.[0]?.productImageUrl || 'https://placehold.co/100x100'}
+                    src={order.items?.[0]?.productImageUrl || DEFAULT_PRODUCT_IMAGE_URL}
                     alt=""
+                    onError={(e) =>
+                      handleImageError(e, {
+                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        label: order.items?.[0]?.productName || 'Order Item',
+                      })
+                    }
                     className="max-h-full max-w-full object-contain"
                   />
                 </div>

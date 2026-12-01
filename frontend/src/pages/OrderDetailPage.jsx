@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { api } from '../api/client';
 import { useToast } from '../context/ToastContext';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 import {
   Package,
   CheckCircle,
@@ -261,7 +262,17 @@ export function OrderDetailPage({ orderId, onBack, onViewProduct }) {
                     {pkg.items.map((it) => (
                       <div key={it.id} className="flex items-center gap-2 text-xs">
                         {it.productImageUrl && (
-                          <img src={it.productImageUrl} alt="" className="w-7 h-7 object-contain bg-white rounded border border-slate-200 p-0.5 shrink-0" />
+                          <img
+                            src={it.productImageUrl}
+                            alt=""
+                            onError={(e) =>
+                              handleImageError(e, {
+                                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                                label: it.productName || 'Order Item',
+                              })
+                            }
+                            className="w-7 h-7 object-contain bg-white rounded border border-slate-200 p-0.5 shrink-0"
+                          />
                         )}
                         <span className="font-medium text-slate-800 truncate flex-1">{it.productName}</span>
                         <span className="text-slate-500 font-bold shrink-0">x{it.quantity}</span>
@@ -287,7 +298,17 @@ export function OrderDetailPage({ orderId, onBack, onViewProduct }) {
               <div key={item.id} className="py-3 flex items-center justify-between gap-3 text-xs">
                 <div className="flex items-center gap-3">
                   <div className="w-14 h-14 bg-white border border-gray-100 p-1 rounded shrink-0 flex items-center justify-center">
-                    <img src={item.productImageUrl} alt="" className="max-h-full max-w-full object-contain" />
+                    <img
+                      src={item.productImageUrl || DEFAULT_PRODUCT_IMAGE_URL}
+                      alt=""
+                      onError={(e) =>
+                        handleImageError(e, {
+                          fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                          label: item.productName || 'Order Item',
+                        })
+                      }
+                      className="max-h-full max-w-full object-contain"
+                    />
                   </div>
                   <div>
                     <h4

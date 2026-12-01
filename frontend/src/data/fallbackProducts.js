@@ -78,10 +78,10 @@ export const FALLBACK_PRODUCTS = [
     dealOfTheDay: true,
     topOffer: true,
     specifications: 'Display: 6.1-inch Super Retina XDR\nProcessor: A16 Bionic chip\nCamera: 48MP Main + 12MP Ultra Wide\nBattery: Up to 20 hours video playback\nOS: iOS 17',
-    primaryImage: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=600&q=80',
+    primaryImage: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=600&q=80',
     imageUrls: [
-      'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=600&q=80',
       'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=600&q=80',
+      'https://images.unsplash.com/photo-1510557880182-3d4d3cba35a5?auto=format&fit=crop&w=600&q=80',
     ],
   },
   {

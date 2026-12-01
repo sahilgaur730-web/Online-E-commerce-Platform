@@ -2,6 +2,7 @@ import React from 'react';
 import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import { Trash2, Plus, Minus, ShieldCheck, ShoppingBag, ArrowRight } from 'lucide-react';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function CartPage({ onProceedToCheckout, onViewProduct, onContinueShopping }) {
   const { cart, updateQuantity, removeFromCart } = useCart();
@@ -55,8 +56,14 @@ export function CartPage({ onProceedToCheckout, onViewProduct, onContinueShoppin
                   className="w-24 h-24 shrink-0 flex items-center justify-center bg-white p-1 rounded-xs border border-gray-100 cursor-pointer"
                 >
                   <img
-                    src={item.imageUrl}
+                    src={item.imageUrl || DEFAULT_PRODUCT_IMAGE_URL}
                     alt={item.title}
+                    onError={(e) =>
+                      handleImageError(e, {
+                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        label: item.brand || item.title,
+                      })
+                    }
                     className="max-h-full max-w-full object-contain"
                   />
                 </div>

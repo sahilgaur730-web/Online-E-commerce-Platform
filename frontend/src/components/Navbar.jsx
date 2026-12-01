@@ -22,6 +22,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
 import { api } from '../api/client';
 import { filterFallbackProducts } from '../data/fallbackProducts';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function Navbar({
   onSearch,
@@ -417,8 +418,14 @@ export function Navbar({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <img
-                    src={p.primaryImage || (p.imageUrls && p.imageUrls[0])}
+                    src={p.primaryImage || (p.imageUrls && p.imageUrls[0]) || DEFAULT_PRODUCT_IMAGE_URL}
                     alt=""
+                    onError={(e) =>
+                      handleImageError(e, {
+                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        label: p.brand || p.title,
+                      })
+                    }
                     className="w-10 h-10 object-contain rounded bg-white border border-gray-100 shrink-0"
                   />
                   <div className="min-w-0">

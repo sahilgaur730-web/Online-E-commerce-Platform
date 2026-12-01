@@ -3,6 +3,7 @@ import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
 import { Heart, Trash2, ShoppingCart } from 'lucide-react';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function WishlistPage({ onSelectProduct, onContinueShopping }) {
   const [items, setItems] = useState([]);
@@ -87,7 +88,17 @@ export function WishlistPage({ onSelectProduct, onContinueShopping }) {
                 className="flex items-center gap-4 flex-1 cursor-pointer"
               >
                 <div className="w-20 h-20 bg-white border border-gray-100 rounded p-1 flex items-center justify-center shrink-0">
-                  <img src={prod.primaryImage} alt="" className="max-h-full max-w-full object-contain" />
+                  <img
+                    src={prod.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
+                    alt=""
+                    onError={(e) =>
+                      handleImageError(e, {
+                        fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                        label: prod.brand || prod.title,
+                      })
+                    }
+                    className="max-h-full max-w-full object-contain"
+                  />
                 </div>
                 <div>
                   <span className="text-[10px] font-bold text-gray-400 uppercase">{prod.brand}</span>

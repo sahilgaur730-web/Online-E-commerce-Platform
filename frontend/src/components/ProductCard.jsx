@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Star, Heart, ShoppingCart, Check, ShieldCheck } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { useToast } from '../context/ToastContext';
+import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
 export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWishlisted }) {
   const { addToCart } = useCart();
@@ -53,12 +54,14 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
         {/* Product Image: 1:1 aspect ratio with fallback */}
         <div className="w-full aspect-square max-h-48 overflow-hidden rounded-lg flex items-center justify-center p-2 mb-2.5 bg-slate-50/60 group-hover:bg-blue-50/30 transition-colors duration-300">
           <img
-            src={product.primaryImage || 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=80'}
+            src={product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
             alt={product.title}
-            onError={(e) => {
-              e.currentTarget.onerror = null;
-              e.currentTarget.src = 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=80';
-            }}
+            onError={(e) =>
+              handleImageError(e, {
+                fallbackUrl: DEFAULT_PRODUCT_IMAGE_URL,
+                label: product.brand || product.title,
+              })
+            }
             className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300 ease-out"
             loading="lazy"
           />
