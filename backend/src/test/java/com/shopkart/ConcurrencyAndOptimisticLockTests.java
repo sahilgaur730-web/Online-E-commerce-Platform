@@ -3,11 +3,23 @@ package com.shopkart;
 import com.shopkart.exception.BadRequestException;
 import com.shopkart.dto.AddToCartRequest;
 import com.shopkart.dto.CreateOrderRequest;
+import com.shopkart.dto.FlashDealCreateRequest;
+import com.shopkart.dto.FlashDealDto;
 import com.shopkart.dto.OrderDto;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.FlashDeal;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
+import com.shopkart.model.Role;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.FlashDealRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.service.CartService;
+import com.shopkart.service.FlashDealService;
 import com.shopkart.service.InventoryService;
 import com.shopkart.service.OrderService;
 import org.junit.jupiter.api.BeforeEach;
@@ -24,11 +36,19 @@ import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Concurrency and multithreaded optimistic locking test suite for Milestone M4.
@@ -66,6 +86,12 @@ public class ConcurrencyAndOptimisticLockTests {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private FlashDealService flashDealService;
+
+    @Autowired
+    private FlashDealRepository flashDealRepository;
 
     private User seller;
     private Category category;
@@ -299,5 +325,62 @@ public class ConcurrencyAndOptimisticLockTests {
         // Stock in database must remain 9
         Product finalProduct = productRepository.findById(productId).orElseThrow();
         assertEquals(9, finalProduct.getStock());
+    }
+
+    @Test
+    @DisplayName("Verify multithreaded @Version contention on FlashDealService.recordPurchase allows 1 winner")
+    void testConcurrentFlashDealPurchasePreventsOversell() throws Exception {
+        Product product = createProductWithStock("Flash Deal Race Item " + System.nanoTime(), 20);
+
+        FlashDealCreateRequest req = new FlashDealCreateRequest();
+        req.setProductId(product.getId());
+        req.setDealPrice(new BigDecimal("499.00"));
+        req.setOriginalPrice(new BigDecimal("999.00"));
+        req.setStockLimit(1);
+        req.setStartTime(java.time.Instant.now().minusSeconds(60));
+        req.setEndTime(java.time.Instant.now().plusSeconds(3600));
+        FlashDealDto created = flashDealService.createDeal(req);
+
+        int threadCount = 4;
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+        CountDownLatch readyLatch = new CountDownLatch(threadCount);
+        CountDownLatch startLatch = new CountDownLatch(1);
+        CountDownLatch doneLatch = new CountDownLatch(threadCount);
+
+        AtomicInteger successCount = new AtomicInteger(0);
+        AtomicInteger conflictOrRejectionCount = new AtomicInteger(0);
+        List<Throwable> unexpected = Collections.synchronizedList(new ArrayList<>());
+
+        for (int i = 0; i < threadCount; i++) {
+            executor.submit(() -> {
+                try {
+                    readyLatch.countDown();
+                    startLatch.await();
+                    flashDealService.recordPurchase(product.getId(), 1);
+                    successCount.incrementAndGet();
+                } catch (OptimisticLockingFailureException | BadRequestException ex) {
+                    conflictOrRejectionCount.incrementAndGet();
+                } catch (Throwable t) {
+                    unexpected.add(t);
+                } finally {
+                    doneLatch.countDown();
+                }
+            });
+        }
+
+        assertTrue(readyLatch.await(5, TimeUnit.SECONDS));
+        startLatch.countDown();
+        assertTrue(doneLatch.await(10, TimeUnit.SECONDS));
+        executor.shutdown();
+
+        assertEquals(0, unexpected.size(), "Unexpected errors: " + unexpected);
+        assertEquals(1, successCount.get(), "Exactly one concurrent buyer may claim the single flash deal slot");
+        assertEquals(threadCount - 1, conflictOrRejectionCount.get(),
+                "Remaining threads must fail via OptimisticLockingFailureException or BadRequestException");
+
+        FlashDeal persisted = flashDealRepository.findById(created.getId()).orElseThrow();
+        assertEquals(1, persisted.getSoldCount(), "FlashDeal soldCount must never exceed stockLimit=1");
+
+        flashDealService.deleteDeal(created.getId());
     }
 }

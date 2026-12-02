@@ -11,6 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Administrative user management service for listing user profiles, updating roles,
+ * and suspending/reactivating accounts with audit logging.
+ */
 @Service
 public class UserService {
 
@@ -22,6 +26,7 @@ public class UserService {
         this.auditService = auditService;
     }
 
+    @Transactional(readOnly = true)
     public List<UserProfileDto> getAllUsers() {
         return userRepository.findAll().stream()
                 .map(this::toDto)

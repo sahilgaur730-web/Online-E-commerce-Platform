@@ -1,6 +1,7 @@
 package com.shopkart.controller;
 
 import com.shopkart.common.ApiResponse;
+import com.shopkart.dto.CancelOrderRequest;
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.InvoiceReceiptDTO;
 import com.shopkart.dto.OrderDto;
@@ -16,10 +17,17 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * REST controller managing order placement, order lifecycle, invoice generation, and seller sub-orders.
@@ -123,16 +131,18 @@ public class OrderController {
      *
      * @param id order primary key ID
      * @param principal authenticated user requesting cancellation
-     * @param body optional JSON body with "reason"
+     * @param request optional typed request containing cancellation reason
      * @return response entity containing updated {@link OrderDto}
      */
     @PostMapping("/{id}/cancel")
     public ResponseEntity<ApiResponse<OrderDto>> cancelOrder(
             @PathVariable Long id,
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestBody(required = false) Map<String, String> body) {
+            @Valid @RequestBody(required = false) CancelOrderRequest request) {
         boolean isAdmin = principal.getRole() == Role.ADMIN;
-        String reason = (body != null && body.containsKey("reason")) ? body.get("reason") : "Customer cancelled";
+        String reason = (request != null && request.getReason() != null && !request.getReason().isBlank())
+                ? request.getReason().trim()
+                : "Customer cancelled";
         OrderDto cancelled = orderService.cancelOrder(id, principal.getId(), reason, isAdmin);
         return ResponseEntity.ok(ApiResponse.ok("Order cancelled successfully", cancelled));
     }

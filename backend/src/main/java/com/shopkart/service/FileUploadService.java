@@ -16,6 +16,10 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
+/**
+ * Media upload service enforcing size limits, image magic-byte signatures, extension matching,
+ * path-traversal normalization, and audit logging.
+ */
 @Service
 public class FileUploadService {
 
@@ -59,31 +63,32 @@ public class FileUploadService {
             throw new BadRequestException("Only image files (JPEG, PNG, WEBP, GIF) are allowed");
         }
 
-        // Validate image magic bytes when octet-stream to prevent arbitrary binaries
-        if ("application/octet-stream".equals(contentType)) {
-            try {
-                byte[] header = file.getInputStream().readNBytes(12);
-                if (!isValidImageMagicBytes(header)) {
-                    throw new BadRequestException("File content signature does not match a valid image format");
-                }
-            } catch (BadRequestException ex) {
-                throw ex;
-            } catch (Exception ex) {
-                throw new BadRequestException("Could not verify file integrity: " + ex.getMessage());
+        // Validate image magic bytes for ALL uploads to prevent MIME spoofing and arbitrary binaries
+        final String detectedFormat;
+        try {
+            byte[] header = file.getInputStream().readNBytes(12);
+            detectedFormat = detectImageFormat(header);
+            if (detectedFormat == null) {
+                throw new BadRequestException("File content signature does not match a valid image format");
             }
+        } catch (BadRequestException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new BadRequestException("Could not verify file integrity");
         }
 
         String originalFilename = file.getOriginalFilename();
-        String extension = "";
+        String extension;
         if (originalFilename != null && originalFilename.contains(".")) {
             extension = originalFilename.substring(originalFilename.lastIndexOf(".")).toLowerCase();
+            if (!extension.matches("^\\.(jpg|jpeg|png|webp|gif)$")) {
+                throw new BadRequestException("Invalid image extension: " + extension + ". Allowed: .jpg, .jpeg, .png, .webp, .gif");
+            }
+            if (!isExtensionMatchingFormat(extension, detectedFormat)) {
+                throw new BadRequestException("File content format does not match declared file extension");
+            }
         } else {
-            extension = ".jpg";
-        }
-
-        // Validate safe extension
-        if (!extension.matches("^\\.(jpg|jpeg|png|webp|gif)$")) {
-            throw new BadRequestException("Invalid image extension: " + extension + ". Allowed: .jpg, .jpeg, .png, .webp, .gif");
+            extension = canonicalExtensionForFormat(detectedFormat);
         }
 
         String safeFilename = UUID.randomUUID().toString() + extension;
@@ -94,7 +99,10 @@ public class FileUploadService {
                 Files.createDirectories(targetDir);
             }
 
-            Path targetPath = targetDir.resolve(safeFilename);
+            Path targetPath = targetDir.resolve(safeFilename).normalize();
+            if (!targetPath.startsWith(targetDir)) {
+                throw new BadRequestException("Invalid file destination path");
+            }
             Files.copy(file.getInputStream(), targetPath, StandardCopyOption.REPLACE_EXISTING);
 
             String publicUrl = "/uploads/" + safeFilename;
@@ -125,26 +133,51 @@ public class FileUploadService {
         }
     }
 
-    private static boolean isValidImageMagicBytes(byte[] header) {
-        if (header == null || header.length < 4) {
-            return false;
+    private static String detectImageFormat(byte[] header) {
+        if (header == null || header.length < 3) {
+            return null;
         }
         // JPEG: FF D8 FF
         if ((header[0] & 0xFF) == 0xFF && (header[1] & 0xFF) == 0xD8 && (header[2] & 0xFF) == 0xFF) {
-            return true;
+            return "JPEG";
         }
-        // PNG: 89 50 4E 47
-        if ((header[0] & 0xFF) == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47) {
-            return true;
+        // PNG: 89 50 4E 47 0D 0A 1A 0A
+        if (header.length >= 8
+                && (header[0] & 0xFF) == 0x89 && header[1] == 0x50 && header[2] == 0x4E && header[3] == 0x47
+                && header[4] == 0x0D && header[5] == 0x0A && header[6] == 0x1A && header[7] == 0x0A) {
+            return "PNG";
         }
-        // GIF: 47 49 46 38 ('GIF8')
-        if (header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38) {
-            return true;
+        // GIF: full 6-byte header 'GIF87a' or 'GIF89a'
+        if (header.length >= 6
+                && header[0] == 0x47 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x38
+                && (header[4] == 0x37 || header[4] == 0x39) && header[5] == 0x61) {
+            return "GIF";
         }
-        // WEBP: RIFF (first 4 bytes 52 49 46 46)
-        if (header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46) {
-            return true;
+        // WEBP: RIFF....WEBP (bytes 0..3 = 'RIFF', bytes 8..11 = 'WEBP')
+        if (header.length >= 12
+                && header[0] == 0x52 && header[1] == 0x49 && header[2] == 0x46 && header[3] == 0x46
+                && header[8] == 0x57 && header[9] == 0x45 && header[10] == 0x42 && header[11] == 0x50) {
+            return "WEBP";
         }
-        return false;
+        return null;
+    }
+
+    private static boolean isExtensionMatchingFormat(String extension, String detectedFormat) {
+        return switch (detectedFormat) {
+            case "JPEG" -> ".jpg".equals(extension) || ".jpeg".equals(extension);
+            case "PNG" -> ".png".equals(extension);
+            case "GIF" -> ".gif".equals(extension);
+            case "WEBP" -> ".webp".equals(extension);
+            default -> false;
+        };
+    }
+
+    private static String canonicalExtensionForFormat(String detectedFormat) {
+        return switch (detectedFormat) {
+            case "PNG" -> ".png";
+            case "GIF" -> ".gif";
+            case "WEBP" -> ".webp";
+            default -> ".jpg";
+        };
     }
 }

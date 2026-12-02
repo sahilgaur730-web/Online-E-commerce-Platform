@@ -59,17 +59,19 @@ sec(auth): externalize jwt secret and enforce 256-bit entropy fail-fast
 
 ## 4. Local Build & Test Verification
 
-Before submitting a Pull Request, verify the complete build and test suite passes locally:
+Before submitting a Pull Request, verify the complete build and test suite passes locally (matches `.github/workflows/ci.yml`):
 
 ```bash
-# 1. Backend Verification (style checks, unit tests, integration tests, JaCoCo coverage)
-cd backend
-./mvnw clean verify
+# 1. Backend Verification (Enforcer, Checkstyle, unit/integration/security tests, JaCoCo coverage)
+./mvnw -B clean verify
+# Windows PowerShell / CMD:
+# .\mvnw.cmd -B clean verify
 
-# 2. Frontend Verification (linting, design tokens, M3 challenger suites)
-cd ../frontend
+# 2. Frontend Verification (OxLint, all .mjs test suites, Vite production build)
+cd frontend
 npm run lint
 node --test src/test/*.mjs
+npm run build
 ```
 
 ---

@@ -11,6 +11,7 @@ import com.shopkart.entity.User;
 import com.shopkart.repository.CartItemRepository;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +24,7 @@ import java.util.List;
  * Business service managing user shopping carts, stock validation, and checkout price calculations.
  * <p>
  * Computes original item totals, promotional discount deductions, dynamic delivery fees
- * (free over â‚¹500 threshold), and validates quantities against current warehouse stock.
+ * (free over INR 500 threshold), and validates quantities against current warehouse stock.
  * </p>
  */
 @Service
@@ -46,6 +47,7 @@ public class CartService {
      * @param userId buyer user primary key ID
      * @return comprehensive {@link CartSummaryDto}
      */
+    @Transactional(readOnly = true)
     public CartSummaryDto getCartSummary(Long userId) {
         List<CartItem> items = cartItemRepository.findByUserIdOrderByCreatedAtDesc(userId);
         CartSummaryDto summary = new CartSummaryDto();
@@ -90,7 +92,7 @@ public class CartService {
             discountTotal = BigDecimal.ZERO;
         }
 
-        // Standard delivery rule: Free over â‚¹500, else â‚¹40
+        // Standard delivery rule: Free over INR 500, else INR 40
         BigDecimal deliveryFee = BigDecimal.ZERO;
         if (finalTotal.compareTo(BigDecimal.ZERO) > 0 && finalTotal.compareTo(BigDecimal.valueOf(500)) < 0) {
             deliveryFee = BigDecimal.valueOf(40);
@@ -163,7 +165,7 @@ public class CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
 
         if (!item.getUser().getId().equals(userId)) {
-            throw new BadRequestException("Unauthorized access to cart item");
+            throw new AccessDeniedException("Unauthorized access to cart item");
         }
 
         if (quantity <= 0) {
@@ -193,7 +195,7 @@ public class CartService {
                 .orElseThrow(() -> new ResourceNotFoundException("Cart item not found"));
 
         if (!item.getUser().getId().equals(userId)) {
-            throw new BadRequestException("Unauthorized access to cart item");
+            throw new AccessDeniedException("Unauthorized access to cart item");
         }
 
         cartItemRepository.delete(item);

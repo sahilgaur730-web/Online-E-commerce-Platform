@@ -2,11 +2,23 @@ package com.shopkart;
 
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
-import com.shopkart.entity.*;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.CartItem;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.Order;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
 import com.shopkart.model.OrderStatus;
 import com.shopkart.model.PaymentStatus;
 import com.shopkart.model.Role;
-import com.shopkart.repository.*;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.CartItemRepository;
+import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.PaymentTransactionRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.UserRepository;
+import com.shopkart.repository.WebhookEventRepository;
 import com.shopkart.security.JwtUtils;
 import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.OrderService;
@@ -28,12 +40,17 @@ import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
-import static org.junit.jupiter.api.Assertions.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
@@ -369,10 +386,10 @@ public class Review2MasterValidationTests {
         req.setPaymentMethod("ONLINE");
         OrderDto order = orderService.createOrder(buyer1.getId(), req);
 
-        // Seller 2 attempts to view Seller 1's order -> 400 Bad Request
+        // Seller 2 attempts to view Seller 1's order -> 403 Forbidden (BOLA)
         mockMvc.perform(get("/api/orders/" + order.getId())
                 .header("Authorization", "Bearer " + seller2Token))
-                .andExpect(status().isBadRequest());
+                .andExpect(status().isForbidden());
     }
 
     @Test

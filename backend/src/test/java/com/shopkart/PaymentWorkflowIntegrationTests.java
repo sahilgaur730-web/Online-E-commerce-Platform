@@ -1,10 +1,31 @@
 package com.shopkart;
 
 import com.shopkart.exception.BadRequestException;
-import com.shopkart.dto.*;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
+import com.shopkart.dto.AddToCartRequest;
+import com.shopkart.dto.CreateOrderRequest;
+import com.shopkart.dto.OrderDto;
+import com.shopkart.dto.PaymentIntentRequest;
+import com.shopkart.dto.PaymentResponse;
+import com.shopkart.dto.PaymentVerificationRequest;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.Order;
+import com.shopkart.entity.OrderTracking;
+import com.shopkart.entity.PaymentTransaction;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.SubOrder;
+import com.shopkart.entity.User;
+import com.shopkart.model.OrderStatus;
+import com.shopkart.model.PaymentStatus;
+import com.shopkart.model.Role;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.OrderTrackingRepository;
+import com.shopkart.repository.PaymentTransactionRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.SubOrderRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.service.CartService;
 import com.shopkart.service.InventoryService;
 import com.shopkart.service.OrderService;
@@ -16,6 +37,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -25,7 +47,11 @@ import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -161,8 +187,8 @@ public class PaymentWorkflowIntegrationTests {
         assertEquals(response.getTransactionId(), persistedTx.getGatewayTransactionId());
         assertEquals(PaymentStatus.PENDING, persistedTx.getStatus());
 
-        // Unauthorized access guard: another user cannot create intent for this order
-        assertThrows(BadRequestException.class, () -> {
+        // Unauthorized access guard: another user cannot create intent for this order (403)
+        assertThrows(AccessDeniedException.class, () -> {
             paymentService.createPaymentIntent(seller1.getId(), intentReq);
         });
     }
@@ -326,7 +352,9 @@ public class PaymentWorkflowIntegrationTests {
         StringBuilder hex = new StringBuilder();
         for (byte b : hash) {
             String h = Integer.toHexString(0xff & b);
-            if (h.length() == 1) hex.append('0');
+            if (h.length() == 1) {
+                hex.append('0');
+            }
             hex.append(h);
         }
         return hex.toString();
@@ -460,7 +488,9 @@ public class PaymentWorkflowIntegrationTests {
         cartService.addToCart(buyer.getId(), new AddToCartRequest(product.getId(), 1));
         OrderDto order = orderService.createOrder(buyer.getId(), new CreateOrderRequest(address.getId(), "UPI"));
 
-        String payload = "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_forged_1\",\"notes\":{\"orderId\":\"" + order.getId() + "\"}}}}}";
+        long expectedPaise = order.getFinalAmount().multiply(new BigDecimal(100)).longValue();
+        String payload = "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_forged_1\",\"amount\":"
+                + expectedPaise + ",\"notes\":{\"orderId\":\"" + order.getId() + "\"}}}}}";
 
         // 1. Forged signature -> 401 Unauthorized, order untouched
         mockMvc.perform(post("/api/payments/webhook")
@@ -514,7 +544,9 @@ public class PaymentWorkflowIntegrationTests {
         paymentService.createPaymentIntent(buyer.getId(), new PaymentIntentRequest(order.getId()));
 
         // Numeric orderId in webhook notes (e.g. {"orderId": 123})
-        String numericPayload = "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_wh_num_1\",\"notes\":{\"orderId\":" + order.getId() + "}}}}}";
+        long expectedPaise = order.getFinalAmount().multiply(new BigDecimal(100)).longValue();
+        String numericPayload = "{\"event\":\"payment.captured\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_wh_num_1\",\"amount\":"
+                + expectedPaise + ",\"notes\":{\"orderId\":" + order.getId() + "}}}}}";
         String validSig = calculateHmac(numericPayload, TEST_WEBHOOK_SECRET);
 
         mockMvc.perform(post("/api/payments/webhook")
@@ -535,7 +567,8 @@ public class PaymentWorkflowIntegrationTests {
 
         // Cancel & refund the order, then replay another webhook -> REFUNDED must NOT be overwritten to PAID
         orderService.cancelOrder(order.getId(), buyer.getId(), "Refunded", false);
-        String replayPayload = "{\"event\":\"order.paid\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_wh_num_2\",\"notes\":{\"orderId\":" + order.getId() + "}}}}}";
+        String replayPayload = "{\"event\":\"order.paid\",\"payload\":{\"payment\":{\"entity\":{\"id\":\"pay_wh_num_2\",\"amount\":"
+                + expectedPaise + ",\"currency\":\"INR\",\"notes\":{\"orderId\":" + order.getId() + "}}}}}";
         String replaySig = calculateHmac(replayPayload, TEST_WEBHOOK_SECRET);
         assertTrue(paymentService.processWebhook(replayPayload, replaySig));
 

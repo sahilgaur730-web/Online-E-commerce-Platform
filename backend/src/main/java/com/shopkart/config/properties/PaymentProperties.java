@@ -6,7 +6,8 @@ import org.springframework.context.EnvironmentAware;
 import org.springframework.core.env.Environment;
 import org.springframework.validation.annotation.Validated;
 
-import java.util.Arrays;
+import java.util.List;
+import java.util.Locale;
 
 /**
  * Strongly typed payment sandbox and live gateway configuration properties.
@@ -14,6 +15,12 @@ import java.util.Arrays;
 @ConfigurationProperties(prefix = "payment")
 @Validated
 public class PaymentProperties implements EnvironmentAware {
+
+    private static final int MIN_PROD_SECRET_LENGTH = 16;
+    private static final List<String> PLACEHOLDER_MARKERS = List.of(
+            "<your-", "changeme", "change-me", "change_me", "placeholder", "example", "dummy",
+            "rzp_test_placeholder", "test-secret", "test_secret_", "whsec_test_", "yoursecrethere"
+    );
 
     private boolean mockEnabled = false;
     private String sandboxKey;
@@ -33,15 +40,37 @@ public class PaymentProperties implements EnvironmentAware {
     @PostConstruct
     public void validateConfig() {
         if (environment != null) {
-            boolean isProd = Arrays.asList(environment.getActiveProfiles()).contains("prod");
-            if (isProd && !mockEnabled) {
-                if (sandboxKey == null || sandboxKey.isBlank() ||
-                    sandboxSecret == null || sandboxSecret.isBlank() ||
-                    webhookSecret == null || webhookSecret.isBlank()) {
-                    throw new IllegalStateException("Payment keys and webhook secret must be configured in production profile");
+            boolean isProd = environment.matchesProfiles("prod");
+            if (isProd) {
+                if (mockEnabled) {
+                    throw new IllegalStateException("Payment mock mode must not be enabled in production profile");
+                }
+                if (isMissingOrWeakOrPlaceholder(sandboxKey)
+                        || sandboxKey.trim().toLowerCase(Locale.ROOT).startsWith("rzp_test_")
+                        || isMissingOrWeakOrPlaceholder(sandboxSecret)
+                        || isMissingOrWeakOrPlaceholder(webhookSecret)) {
+                    throw new IllegalStateException(
+                            "Valid non-placeholder payment keys and webhook secret must be configured in production profile");
                 }
             }
         }
+    }
+
+    private static boolean isMissingOrWeakOrPlaceholder(String value) {
+        if (value == null || value.isBlank()) {
+            return true;
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() < MIN_PROD_SECRET_LENGTH) {
+            return true;
+        }
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        for (String marker : PLACEHOLDER_MARKERS) {
+            if (lower.contains(marker)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public boolean isMockEnabled() {

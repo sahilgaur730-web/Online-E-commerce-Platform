@@ -120,7 +120,7 @@ export function HomePage({
           <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-gray-100">
             <div className="flex items-center gap-3 flex-wrap">
               <h2 className="text-xl font-bold text-gray-900 tracking-tight flex items-center gap-2">
-                <Zap className="w-5 h-5 text-[#FF7A00] fill-current" /> Mega Deals of the Day
+                <Zap className="w-5 h-5 text-sk-orange fill-current" /> Mega Deals of the Day
               </h2>
 
               {/* Synchronized Flash Deal Countdown Timer */}
@@ -134,8 +134,9 @@ export function HomePage({
             </div>
 
             <button
+              type="button"
               onClick={() => onViewCatalog({ dealOfTheDay: true })}
-              className="bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0"
+              className="bg-sk-navy hover:bg-sk-navy-dark text-white font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0"
             >
               VIEW ALL <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -170,7 +171,7 @@ export function HomePage({
       <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6">
         <div className="bg-blue-50/70 border border-blue-200 rounded-xs p-4 flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-full bg-[#0A3B74] text-white flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-full bg-sk-navy text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="w-5 h-5" />
             </div>
             <div>
@@ -179,7 +180,7 @@ export function HomePage({
             </div>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-[#0A3B74]">Verified Sellers Platform</span>
+            <span className="text-xs font-semibold text-sk-navy">Verified Sellers Platform</span>
           </div>
         </div>
       </div>
@@ -187,16 +188,17 @@ export function HomePage({
       {/* Featured Products */}
       <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6">
         <div className="bg-white p-4 rounded-xs shadow-xs">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-gray-100">
             <div>
               <h2 className="text-xl font-bold text-gray-900 tracking-tight">
                 Top Offers on Electronics & Mobiles
               </h2>
-              <p className="text-xs text-gray-500 mt-0.5">Handpicked premium devices at best prices</p>
+              <p className="text-xs text-sk-muted mt-0.5">Handpicked premium devices at best prices</p>
             </div>
             <button
+              type="button"
               onClick={() => onViewCatalog({ topOffer: true })}
-              className="bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0"
+              className="bg-sk-navy hover:bg-sk-navy-dark text-white font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0"
             >
               VIEW ALL <ChevronRight className="w-3.5 h-3.5" />
             </button>
@@ -219,16 +221,17 @@ export function HomePage({
       {/* Featured Recommendations Collection */}
       <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6">
         <div className="bg-white p-4 rounded-xs shadow-xs">
-          <div className="flex items-center justify-between pb-3 mb-3 border-b border-gray-100">
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-gray-100">
             <div>
               <h2 className="text-xl font-bold text-gray-900 tracking-tight">
                 Featured Recommendations
               </h2>
-              <p className="text-xs text-gray-500 mt-0.5">Based on popular customer trends</p>
+              <p className="text-xs text-sk-muted mt-0.5">Based on popular customer trends</p>
             </div>
             <button
+              type="button"
               onClick={() => onViewCatalog()}
-              className="bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0"
+              className="bg-sk-navy hover:bg-sk-navy-dark text-white font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer shrink-0"
             >
               VIEW ALL <ChevronRight className="w-3.5 h-3.5" />
             </button>

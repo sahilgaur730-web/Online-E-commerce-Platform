@@ -6,20 +6,22 @@ import com.shopkart.model.OrderStatus;
 import com.shopkart.model.PaymentStatus;
 import com.shopkart.entity.Product;
 import com.shopkart.model.Role;
-import com.shopkart.repository.CategoryRepository;
 import com.shopkart.repository.OrderRepository;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.repository.UserRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import org.springframework.transaction.annotation.Transactional;
 import java.util.stream.Collectors;
 
+/**
+ * Read-only aggregation service compiling platform-wide admin and vendor-scoped seller dashboard metrics.
+ */
 @Service
 @Transactional(readOnly = true)
 public class DashboardService {
@@ -27,22 +29,28 @@ public class DashboardService {
     private final UserRepository userRepository;
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
-    private final CategoryRepository categoryRepository;
     private final OrderService orderService;
+    private final OrderMapper orderMapper;
 
     public DashboardService(
             UserRepository userRepository,
             ProductRepository productRepository,
             OrderRepository orderRepository,
-            CategoryRepository categoryRepository,
-            OrderService orderService) {
+            OrderService orderService,
+            OrderMapper orderMapper) {
         this.userRepository = userRepository;
         this.productRepository = productRepository;
         this.orderRepository = orderRepository;
-        this.categoryRepository = categoryRepository;
         this.orderService = orderService;
+        this.orderMapper = orderMapper;
     }
 
+    /**
+     * Aggregates platform totals, revenue, order status counts, recent orders, and per-category
+     * product counts using a single grouped query instead of loading category product lists.
+     *
+     * @return populated {@link DashboardStatsDto}
+     */
     public DashboardStatsDto getAdminDashboard() {
         DashboardStatsDto dto = new DashboardStatsDto();
         dto.setTotalUsers(userRepository.count());
@@ -57,17 +65,17 @@ public class DashboardService {
         dto.setDeliveredOrders(orderRepository.countByOrderStatus(OrderStatus.DELIVERED));
         dto.setLowStockCount(productRepository.countByStockLessThan(10));
 
-        List<OrderDto> recent = orderRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 10))
-                .getContent().stream()
-                .map(orderService::toDto)
-                .collect(Collectors.toList());
+        List<OrderDto> recent = orderMapper.toDtoList(
+                orderRepository.findAllByOrderByCreatedAtDesc(PageRequest.of(0, 10)).getContent());
         dto.setRecentOrders(recent);
 
+        // Single grouped COUNT query eliminates loading full Product entity graphs per category
         Map<String, Long> categoryCount = new HashMap<>();
-        categoryRepository.findAll().forEach(cat -> {
-            long count = productRepository.findByCategoryId(cat.getId()).size();
-            categoryCount.put(cat.getName(), count);
-        });
+        for (Object[] row : productRepository.countProductsGroupedByCategoryName()) {
+            String categoryName = (String) row[0];
+            long count = ((Number) row[1]).longValue();
+            categoryCount.put(categoryName, count);
+        }
         dto.setCategoryProductCount(categoryCount);
 
         return dto;

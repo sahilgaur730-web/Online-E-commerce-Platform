@@ -1,9 +1,11 @@
 package com.shopkart.service;
 
+import com.shopkart.dto.ProductDto;
+import com.shopkart.entity.Product;
 import com.shopkart.exception.BadRequestException;
 import com.shopkart.exception.ResourceNotFoundException;
-import com.shopkart.entity.Product;
 import com.shopkart.repository.ProductRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -11,6 +13,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * Concurrency-safe inventory management service controlling stock deductions, restorations,
@@ -26,10 +29,20 @@ public class InventoryService {
 
     private final ProductRepository productRepository;
     private final AuditService auditService;
+    private final ProductMapper productMapper;
 
     public InventoryService(ProductRepository productRepository, AuditService auditService) {
+        this(productRepository, auditService, new ProductMapper());
+    }
+
+    @Autowired
+    public InventoryService(
+            ProductRepository productRepository,
+            AuditService auditService,
+            ProductMapper productMapper) {
         this.productRepository = productRepository;
         this.auditService = auditService;
+        this.productMapper = productMapper;
     }
 
     /**
@@ -101,12 +114,12 @@ public class InventoryService {
      * @param productId product primary key ID
      * @param newStock new non-negative stock quantity
      * @param updaterEmail email of the user modifying inventory
-     * @return updated {@link Product} entity
+     * @return updated {@link ProductDto}
      * @throws BadRequestException if newStock < 0
      */
     @Transactional
     @CacheEvict(value = "products", allEntries = true)
-    public Product updateStockManually(Long productId, int newStock, String updaterEmail) {
+    public ProductDto updateStockManually(Long productId, int newStock, String updaterEmail) {
         if (newStock < 0) {
             throw new BadRequestException("Stock cannot be negative");
         }
@@ -122,16 +135,19 @@ public class InventoryService {
                 "Updated stock for " + product.getTitle() + " from " + oldStock + " to " + newStock,
                 "PRODUCT", product.getId());
 
-        return saved;
+        return productMapper.toDto(saved);
     }
 
     /**
-     * Retrieves products with inventory levels at or below the given threshold for restock planning.
+     * Retrieves products with inventory levels below the given threshold for restock planning.
      *
      * @param threshold stock threshold integer
-     * @return list of low-stock {@link Product} entities
+     * @return list of low-stock {@link ProductDto} records
      */
-    public List<Product> getLowStockProducts(int threshold) {
-        return productRepository.findByStockLessThan(threshold);
+    @Transactional(readOnly = true)
+    public List<ProductDto> getLowStockProducts(int threshold) {
+        return productRepository.findByStockLessThan(threshold).stream()
+                .map(productMapper::toDto)
+                .collect(Collectors.toList());
     }
 }

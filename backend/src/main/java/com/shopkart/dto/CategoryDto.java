@@ -2,6 +2,7 @@ package com.shopkart.dto;
 
 import com.shopkart.entity.Category;
 import org.hibernate.Hibernate;
+import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -9,7 +10,9 @@ import java.util.stream.Collectors;
 /**
  * Data transfer object representing a product category in public and admin API responses.
  */
-public class CategoryDto {
+public class CategoryDto implements Serializable {
+
+    private static final long serialVersionUID = 1L;
 
     private Long id;
     private String name;

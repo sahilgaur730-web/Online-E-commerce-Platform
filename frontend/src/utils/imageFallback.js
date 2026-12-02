@@ -17,7 +17,7 @@ export function createFallbackSvgDataUri(label = 'ShopKart', variant = 'product'
   const bgEnd = isHero ? '#1E3A8A' : '#E2E8F0';
   const strokeColor = isHero ? '#93C5FD' : '#64748B';
   const textColor = isHero ? '#E2E8F0' : '#475569';
-  const accentColor = '#FF7A00';
+  const accentColor = '#C75100';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300" role="img" aria-label="${safeLabel}"><defs><linearGradient id="g" x1="0%" y1="0%" x2="100%" y2="100%"><stop offset="0%" stop-color="${bgStart}"/><stop offset="100%" stop-color="${bgEnd}"/></linearGradient></defs><rect width="400" height="300" rx="12" fill="url(#g)"/><rect x="150" y="65" width="100" height="140" rx="14" fill="none" stroke="${strokeColor}" stroke-width="4"/><circle cx="200" cy="190" r="5" fill="${accentColor}"/><rect x="182" y="76" width="36" height="4" rx="2" fill="${strokeColor}" opacity="0.7"/><text x="200" y="242" text-anchor="middle" font-family="system-ui,-apple-system,sans-serif" font-size="14" font-weight="700" fill="${textColor}">${safeLabel}</text></svg>`;
 

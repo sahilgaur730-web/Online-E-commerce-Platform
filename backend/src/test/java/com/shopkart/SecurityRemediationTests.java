@@ -1,15 +1,24 @@
 package com.shopkart;
 
 import com.shopkart.exception.BadRequestException;
-import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
 import com.shopkart.dto.PaymentVerificationRequest;
 import com.shopkart.dto.RegisterRequest;
 import com.shopkart.dto.ReviewCreateRequest;
 import com.shopkart.dto.ReviewDto;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Order;
+import com.shopkart.entity.OrderItem;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
+import com.shopkart.model.OrderStatus;
+import com.shopkart.model.PaymentStatus;
+import com.shopkart.model.Role;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.OrderItemRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.security.JwtUtils;
 import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.AuthService;
@@ -23,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,7 +40,11 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
@@ -81,16 +95,21 @@ public class SecurityRemediationTests {
     @Test
     @DisplayName("1. Prohibit ADMIN registration via RegisterRequest, AuthService, and HTTP REST endpoint")
     void testAdminRegistrationProhibited() throws Exception {
-        // Attempting to set role ADMIN on RegisterRequest directly throws
+        // RegisterRequest accepts Role.ADMIN as a plain DTO, while AuthService.register enforces rejection
         RegisterRequest req = new RegisterRequest();
-        assertThrows(BadRequestException.class, () -> req.setRole(Role.ADMIN));
+        req.setName("Attacker");
+        req.setEmail("attacker_svc_" + System.currentTimeMillis() + "@shopkart.com");
+        req.setPassword("secret123");
+        req.setRole(Role.ADMIN);
+        assertThrows(BadRequestException.class, () -> authService.register(req));
 
         // Default role is BUYER
-        assertEquals(Role.BUYER, req.getRole());
+        RegisterRequest defaultReq = new RegisterRequest();
+        assertEquals(Role.BUYER, defaultReq.getRole());
 
         // Role SELLER is permitted
-        req.setRole(Role.SELLER);
-        assertEquals(Role.SELLER, req.getRole());
+        defaultReq.setRole(Role.SELLER);
+        assertEquals(Role.SELLER, defaultReq.getRole());
 
         // HTTP POST with role ADMIN returns 400 Bad Request (handled, not 500)
         mockMvc.perform(post("/api/auth/register")
@@ -139,8 +158,8 @@ public class SecurityRemediationTests {
         orderItemRepository.save(item);
         savedOrder.setItems(List.of(item));
 
-        // Seller 2 does NOT own any product in this order -> BOLA rejection
-        assertThrows(BadRequestException.class, () -> {
+        // Seller 2 does NOT own any product in this order -> BOLA rejection (403)
+        assertThrows(AccessDeniedException.class, () -> {
             orderService.updateOrderStatus(savedOrder.getId(), OrderStatus.CONFIRMED, "Trying unauthorized update", seller2.getEmail());
         });
 

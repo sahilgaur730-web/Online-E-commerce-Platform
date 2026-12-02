@@ -1,5 +1,8 @@
 package com.shopkart.dto;
 
+/**
+ * Request DTO for updating administrative catalog curation flags on a product.
+ */
 public class UpdateProductFlagsRequest {
 
     private Boolean featured;

@@ -68,7 +68,7 @@ export function StoryHighlights({ onSelectCategory, onOpenStreak }) {
 
     switch (badge) {
       case 'LIVE':
-        badgeBgClass = 'bg-[#EF4444] text-white shadow-xs';
+        badgeBgClass = 'bg-sk-danger text-white shadow-xs';
         badgeContent = (
           <span className="inline-flex items-center gap-1 leading-none">
             <span className="relative flex h-1.5 w-1.5">
@@ -81,12 +81,12 @@ export function StoryHighlights({ onSelectCategory, onOpenStreak }) {
         break;
 
       case 'NEW':
-        badgeBgClass = 'bg-[#2563EB] text-white shadow-xs';
+        badgeBgClass = 'bg-sk-info text-white shadow-xs';
         badgeContent = <span className="leading-none">NEW</span>;
         break;
 
       case 'ASSURED':
-        badgeBgClass = 'bg-[#059669] text-white shadow-xs';
+        badgeBgClass = 'bg-sk-green text-white shadow-xs';
         badgeContent = (
           <span className="inline-flex items-center gap-0.5 leading-none">
             <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
@@ -96,7 +96,7 @@ export function StoryHighlights({ onSelectCategory, onOpenStreak }) {
         break;
 
       case '+50':
-        badgeBgClass = 'bg-[#D97706] text-white shadow-xs';
+        badgeBgClass = 'bg-sk-warning text-white shadow-xs';
         badgeContent = <span className="leading-none">+50</span>;
         break;
 
@@ -159,8 +159,8 @@ export function StoryHighlights({ onSelectCategory, onOpenStreak }) {
                 className="flex flex-col items-center justify-center flex-1 cursor-pointer group focus:outline-none select-none category-item-lift py-1"
               >
                 {/* 48x48px Squircle Card Container */}
-                <div className="relative w-12 h-12 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0 shadow-xs group-hover:border-[#0A3B74]/30 group-hover:bg-blue-50/50 transition-colors duration-200 overflow-visible">
-                  <Icon className="w-5 h-5 text-[#0A3B74] group-hover:text-[#FF7A00] transition-colors duration-200" />
+                <div className="relative w-12 h-12 rounded-2xl bg-sk-surface-alt border border-sk-border flex items-center justify-center shrink-0 shadow-xs group-hover:border-sk-navy/30 group-hover:bg-blue-50/50 transition-colors duration-200 overflow-visible">
+                  <Icon className="w-5 h-5 text-sk-navy group-hover:text-sk-orange transition-colors duration-200" />
 
                   {/* Standardized Absolute Floating Pill Badge */}
                   {renderBadge(story.badge)}
@@ -169,7 +169,7 @@ export function StoryHighlights({ onSelectCategory, onOpenStreak }) {
                 {/* Uniform Baseline Typography */}
                 <span
                   style={{ fontSize: '0.8125rem' }}
-                  className="font-medium text-slate-700 group-hover:text-[#0A3B74] text-center w-full truncate leading-5 h-5 flex items-center justify-center tracking-tight transition-colors duration-150 mt-2"
+                  className="font-medium text-slate-700 group-hover:text-sk-navy text-center w-full truncate leading-5 h-5 flex items-center justify-center tracking-tight transition-colors duration-150 mt-2"
                 >
                   {story.title}
                 </span>
@@ -206,8 +206,8 @@ export function StoryHighlights({ onSelectCategory, onOpenStreak }) {
                 className="flex flex-col items-center justify-start gap-2 min-w-[72px] shrink-0 cursor-pointer group focus:outline-none select-none snap-start py-1"
               >
                 {/* 48x48px Squircle Card Container */}
-                <div className="relative w-12 h-12 rounded-2xl bg-[#F8FAFC] border border-[#E2E8F0] flex items-center justify-center shrink-0 shadow-xs group-hover:border-[#0A3B74]/30 group-hover:bg-blue-50/50 transition-colors duration-200 overflow-visible">
-                  <Icon className="w-5 h-5 text-[#0A3B74] group-hover:text-[#FF7A00] transition-colors duration-200" />
+                <div className="relative w-12 h-12 rounded-2xl bg-sk-surface-alt border border-sk-border flex items-center justify-center shrink-0 shadow-xs group-hover:border-sk-navy/30 group-hover:bg-blue-50/50 transition-colors duration-200 overflow-visible">
+                  <Icon className="w-5 h-5 text-sk-navy group-hover:text-sk-orange transition-colors duration-200" />
                   {renderBadge(story.badge)}
                 </div>
 

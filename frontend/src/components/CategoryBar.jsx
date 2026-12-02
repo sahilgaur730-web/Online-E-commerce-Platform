@@ -183,8 +183,8 @@ export function CategoryBar({ selectedCategory, onSelectCategory }) {
                       isSelected
                         ? 'text-blue-600'
                         : cat.special
-                        ? 'text-[#FF7A00]'
-                        : 'text-gray-500 group-hover:text-blue-600'
+                        ? 'text-sk-orange'
+                        : 'text-gray-600 group-hover:text-blue-600'
                     }`}
                   />
                   <span>{cat.name}</span>
@@ -195,7 +195,7 @@ export function CategoryBar({ selectedCategory, onSelectCategory }) {
                       className={`w-3 h-3 lg:w-3.5 lg:h-3.5 shrink-0 transition-transform duration-200 ${
                         isFlyoutOpen
                           ? 'rotate-180 text-blue-600'
-                          : 'text-gray-400 group-hover:text-blue-600'
+                          : 'text-gray-600 group-hover:text-blue-600'
                       }`}
                     />
                   )}
@@ -211,9 +211,9 @@ export function CategoryBar({ selectedCategory, onSelectCategory }) {
                         : 'left-1/2 -translate-x-1/2'
                     } mt-0.5 w-60 bg-white rounded-md shadow-2xl border border-gray-200/90 py-2 z-50 animate-in fade-in slide-in-from-top-1 duration-150`}
                   >
-                    <div className="px-3 py-1 text-[10px] font-black text-gray-400 uppercase tracking-wider border-b border-gray-100 mb-1 flex items-center justify-between">
+                    <div className="px-3 py-1 text-[10px] font-black text-sk-muted uppercase tracking-wider border-b border-gray-100 mb-1 flex items-center justify-between">
                       <span>{cat.name}</span>
-                      <span className="text-[9px] text-blue-600 font-semibold">Explore All</span>
+                      <span className="text-[9px] text-blue-700 font-semibold">Explore All</span>
                     </div>
 
                     <div className="py-0.5">
@@ -267,7 +267,7 @@ export function CategoryBar({ selectedCategory, onSelectCategory }) {
                 onClick={() => onSelectCategory(cat.slug)}
                 className={`snap-start shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold select-none cursor-pointer border transition-colors ${
                   isSelected
-                    ? 'bg-[#0A3B74] text-white border-[#0A3B74] shadow-xs'
+                    ? 'bg-sk-navy text-white border-sk-navy shadow-xs'
                     : 'bg-gray-100/80 text-gray-700 border-gray-200'
                 }`}
               >

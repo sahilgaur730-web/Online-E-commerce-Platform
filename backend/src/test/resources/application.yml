@@ -75,3 +75,8 @@ razorpay:
     secret: test_secret_shopkartSandbox2026
   webhook:
     secret: whsec_test_secret123
+
+management:
+  health:
+    redis:
+      enabled: false

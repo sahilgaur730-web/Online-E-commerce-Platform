@@ -9,6 +9,9 @@ import org.springframework.security.core.userdetails.UserDetails;
 import java.util.Collection;
 import java.util.Collections;
 
+/**
+ * Authenticated {@link UserDetails} principal carrying user ID, email, role, and activation state.
+ */
 public class UserPrincipal implements UserDetails {
 
     private final Long id;

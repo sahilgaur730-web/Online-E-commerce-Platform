@@ -8,6 +8,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 
+/**
+ * Spring MVC resource configuration mapping uploaded product images under {@code /uploads/**}.
+ */
 @Configuration
 public class WebMvcConfig implements WebMvcConfigurer {
 

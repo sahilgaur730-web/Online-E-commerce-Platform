@@ -1,6 +1,7 @@
 package com.shopkart.dto;
 
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -22,6 +23,7 @@ public class FlashDealCreateRequest {
 
     private Instant endTime;
 
+    @Min(value = 1, message = "Stock limit must be at least 1")
     private int stockLimit = 50;
 
     public FlashDealCreateRequest() {

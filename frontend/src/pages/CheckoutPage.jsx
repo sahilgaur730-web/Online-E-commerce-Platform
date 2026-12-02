@@ -21,6 +21,7 @@ import {
   ArrowLeft,
 } from 'lucide-react';
 import { ScratchCard } from '../components/ScratchCard';
+import { restoreFocusIfConnected, trapFocusInContainer } from '../utils/focusTrap';
 
 export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
   const { cart, clearCart } = useCart();
@@ -55,14 +56,17 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
   const [selectedUpiApp, setSelectedUpiApp] = useState('GPay');
   const [upiId, setUpiId] = useState('rahul.sharma@okaxis');
   const [upiVerified, setUpiVerified] = useState(false);
+  const [upiError, setUpiError] = useState('');
 
   // Card State
   const [cardNumber, setCardNumber] = useState('4532 8921 7734 9012');
   const [cardHolder, setCardHolder] = useState('RAHUL SHARMA');
   const [cardExpiry, setCardExpiry] = useState('08/28');
   const [cardCvv, setCardCvv] = useState('834');
+  const [cardErrors, setCardErrors] = useState({});
   const [showOtpModal, setShowOtpModal] = useState(false);
   const [otpValue, setOtpValue] = useState('7392');
+  const [otpError, setOtpError] = useState('');
 
   // Net Banking State
   const [selectedBank, setSelectedBank] = useState('HDFC');
@@ -91,6 +95,71 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
   const [addressFormError, setAddressFormError] = useState('');
   const orderIdempotencyKeyRef = useRef(null);
   const paymentIdempotencyKeyRef = useRef(null);
+  const otpInputRef = useRef(null);
+  const otpModalRef = useRef(null);
+  const prevFocusRef = useRef(null);
+  const failureModalRef = useRef(null);
+  const failureRetryBtnRef = useRef(null);
+  const failurePrevFocusRef = useRef(null);
+  const isSubmittingRef = useRef(isSubmitting);
+  const paymentFailureRef = useRef(paymentFailure);
+
+  useEffect(() => {
+    isSubmittingRef.current = isSubmitting;
+  }, [isSubmitting]);
+
+  useEffect(() => {
+    paymentFailureRef.current = paymentFailure;
+  }, [paymentFailure]);
+
+  const hasPaymentFailure = Boolean(paymentFailure);
+  useEffect(() => {
+    if (hasPaymentFailure) {
+      failurePrevFocusRef.current =
+        document.activeElement && document.activeElement !== document.body
+          ? document.activeElement
+          : prevFocusRef.current;
+      const timer = setTimeout(() => failureRetryBtnRef.current?.focus(), 0);
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape' && !isSubmittingRef.current) {
+          setPaymentFailure(null);
+        } else if (e.key === 'Tab') {
+          trapFocusInContainer(e, failureModalRef.current);
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+    restoreFocusIfConnected(failurePrevFocusRef);
+  }, [hasPaymentFailure]);
+
+  useEffect(() => {
+    if (showOtpModal) {
+      prevFocusRef.current = document.activeElement;
+      setOtpError('');
+      const timer = setTimeout(() => otpInputRef.current?.focus(), 0);
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape' && !isSubmittingRef.current) {
+          setShowOtpModal(false);
+        } else if (e.key === 'Tab') {
+          trapFocusInContainer(e, otpModalRef.current);
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+    if (!paymentFailureRef.current) {
+      restoreFocusIfConnected(prevFocusRef);
+    } else {
+      prevFocusRef.current = null;
+    }
+  }, [showOtpModal]);
 
   useEffect(() => {
     const handleStorage = () => {
@@ -242,8 +311,41 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const validateUpiId = (val) => {
+    const trimmed = (val || '').trim();
+    if (!trimmed) return 'Please enter your UPI ID (e.g. name@bank)';
+    if (!/^[a-zA-Z0-9._-]{2,}@[a-zA-Z0-9]{2,}$/.test(trimmed)) {
+      return 'Enter a valid UPI ID (e.g. rahul.sharma@okaxis)';
+    }
+    return '';
+  };
+
+  const validateCardField = (field, val) => {
+    const trimmed = (val || '').trim();
+    if (field === 'cardHolder') {
+      if (!trimmed) return 'Cardholder name is required';
+      if (trimmed.length < 2) return 'Enter a valid cardholder name';
+    } else if (field === 'cardNumber') {
+      const digits = trimmed.replace(/\s+/g, '');
+      if (!digits) return 'Card number is required';
+      if (!/^\d{13,19}$/.test(digits)) return 'Enter a valid 13 to 19 digit card number';
+    } else if (field === 'cardExpiry') {
+      if (!trimmed) return 'Expiry date is required';
+      if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(trimmed)) return 'Enter expiry in MM/YY format';
+    } else if (field === 'cardCvv') {
+      if (!trimmed) return 'CVV is required';
+      if (!/^\d{3,4}$/.test(trimmed)) return 'Enter a valid 3 or 4 digit CVV';
+    }
+    return '';
+  };
+
   const executeOrderPlacement = async () => {
     if (isSubmitting) return;
+    if (paymentMethod === 'CARD' && !/^\d{4}$/.test((otpValue || '').trim())) {
+      setOtpError('Please enter a valid 4-digit numeric OTP.');
+      return;
+    }
+    setOtpError('');
     try {
       setIsSubmitting(true);
       setPaymentFailure(null);
@@ -368,8 +470,8 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
     paymentIdempotencyKeyRef.current = null;
     if (onBackToCart) {
       onBackToCart();
-    } else {
-      window.location.hash = '#/cart';
+    } else if (onViewOrders) {
+      onViewOrders();
     }
   };
 
@@ -397,6 +499,17 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
   const handlePlaceOrder = async () => {
     if (isSubmitting) return;
+    if (paymentMethod === 'UPI') {
+      const err = validateUpiId(upiId);
+      if (err) {
+        setUpiError(err);
+        return;
+      }
+      setUpiError('');
+      await executeOrderPlacement();
+      return;
+    }
+
     if (paymentMethod === 'COD') {
       if (enteredCaptcha.trim() !== captchaCode) {
         setCaptchaError('Incorrect captcha code. Please re-enter.');
@@ -407,11 +520,21 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
     }
 
     if (paymentMethod === 'CARD') {
+      const errs = {
+        cardHolder: validateCardField('cardHolder', cardHolder),
+        cardNumber: validateCardField('cardNumber', cardNumber),
+        cardExpiry: validateCardField('cardExpiry', cardExpiry),
+        cardCvv: validateCardField('cardCvv', cardCvv),
+      };
+      setCardErrors(errs);
+      if (Object.values(errs).some(Boolean)) {
+        return;
+      }
       setShowOtpModal(true);
       return;
     }
 
-    // Default UPI or Net Banking
+    // Default Net Banking
     await executeOrderPlacement();
   };
 
@@ -460,9 +583,9 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
               <span className="font-semibold text-gray-800">{orderData.paymentMethod}</span>
             </div>
             <div className="flex justify-between border-t border-gray-200 pt-2">
-              <span className="text-gray-500">SuperCoins Earned:</span>
-              <span className="font-bold text-amber-600 flex items-center gap-1">
-                <Award className="w-3.5 h-3.5" /> +{orderData.coinsEarned || 48} SuperCoins Credited
+              <span className="text-sk-muted">SuperCoins Earned:</span>
+              <span className="font-bold text-amber-700 flex items-center gap-1">
+                <Award className="w-3.5 h-3.5" /> +{orderData.coinsEarned ?? 0} SuperCoins Credited
               </span>
             </div>
             <div className="flex justify-between border-t border-gray-200 pt-2">
@@ -527,25 +650,27 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
   return (
     <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6 py-6">
       {/* 3-Step Checkout Stepper Header */}
-      <div className="bg-white p-4 rounded-xs border border-gray-200 shadow-xs mb-6">
-        <div className="flex items-center justify-between max-w-2xl mx-auto text-xs font-bold uppercase tracking-wider">
-          <div
+      <div className="bg-white p-3 sm:p-4 rounded-xs border border-gray-200 shadow-xs mb-6">
+        <div className="flex items-center justify-between max-w-2xl mx-auto text-[10px] sm:text-xs font-bold uppercase tracking-wide sm:tracking-wider">
+          <button
+            type="button"
             onClick={() => setActiveStep(1)}
-            className={`flex items-center gap-2 cursor-pointer ${
-              activeStep >= 1 ? 'text-sk-navy' : 'text-gray-400'
+            className={`flex items-center gap-1.5 sm:gap-2 cursor-pointer shrink-0 ${
+              activeStep >= 1 ? 'text-sk-navy' : 'text-sk-muted'
             }`}
           >
             <span
-              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white ${
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shrink-0 ${
                 activeStep > 1 ? 'bg-sk-green' : 'bg-sk-navy'
               }`}
             >
               {activeStep > 1 ? <Check className="w-3.5 h-3.5" /> : '1'}
             </span>
-            <span>Delivery Address</span>
-          </div>
+            <span className="hidden min-[380px]:inline">Address</span>
+            <span className="hidden sm:inline">Delivery</span>
+          </button>
 
-          <div className="h-0.5 flex-1 mx-4 bg-gray-200">
+          <div className="h-0.5 flex-1 mx-2 sm:mx-4 bg-gray-200 min-w-[16px]">
             <div
               className={`h-full bg-sk-navy transition-all duration-300 ${
                 activeStep >= 2 ? 'w-full' : 'w-0'
@@ -554,21 +679,21 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
           </div>
 
           <div
-            className={`flex items-center gap-2 ${
-              activeStep >= 2 ? 'text-sk-navy' : 'text-gray-400'
+            className={`flex items-center gap-1.5 sm:gap-2 shrink-0 ${
+              activeStep >= 2 ? 'text-sk-navy' : 'text-sk-muted'
             }`}
           >
             <span
-              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white ${
-                activeStep === 2 ? 'bg-sk-navy' : activeStep > 2 ? 'bg-sk-green' : 'bg-gray-300'
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shrink-0 ${
+                activeStep === 2 ? 'bg-sk-navy' : activeStep > 2 ? 'bg-sk-green' : 'bg-sk-muted'
               }`}
             >
               2
             </span>
-            <span>Payment Method</span>
+            <span>Payment</span>
           </div>
 
-          <div className="h-0.5 flex-1 mx-4 bg-gray-200">
+          <div className="h-0.5 flex-1 mx-2 sm:mx-4 bg-gray-200 min-w-[16px]">
             <div
               className={`h-full bg-sk-navy transition-all duration-300 ${
                 activeStep === 3 ? 'w-full' : 'w-0'
@@ -577,18 +702,18 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
           </div>
 
           <div
-            className={`flex items-center gap-2 ${
-              activeStep === 3 ? 'text-sk-green' : 'text-gray-400'
+            className={`flex items-center gap-1.5 sm:gap-2 shrink-0 ${
+              activeStep === 3 ? 'text-sk-green' : 'text-sk-muted'
             }`}
           >
             <span
-              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white ${
-                activeStep === 3 ? 'bg-sk-green' : 'bg-gray-300'
+              className={`w-6 h-6 rounded-full flex items-center justify-center text-xs text-white shrink-0 ${
+                activeStep === 3 ? 'bg-sk-green' : 'bg-sk-muted'
               }`}
             >
               3
             </span>
-            <span>Confirmation</span>
+            <span>Confirm</span>
           </div>
         </div>
       </div>
@@ -610,12 +735,8 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
               <div className="p-4 divide-y divide-gray-100">
                 {addresses.map((addr) => (
-                  <div
+                  <label
                     key={addr.id}
-                    onClick={() => {
-                      setSelectedAddressId(addr.id);
-                      setAddressActionError('');
-                    }}
                     className={`p-3.5 flex items-start gap-3 cursor-pointer rounded-xs transition ${
                       selectedAddressId === addr.id ? 'bg-blue-50/70 border border-blue-200' : 'hover:bg-gray-50'
                     }`}
@@ -630,20 +751,20 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                       }}
                       className="mt-1 text-sk-navy"
                     />
-                    <div className="flex-1 text-xs">
-                      <div className="flex items-center gap-2">
+                    <div className="flex-1 text-xs min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
                         <span className="font-bold text-gray-900 text-sm">{addr.fullName}</span>
                         <span className="bg-gray-200 text-gray-700 text-[10px] font-bold px-1.5 py-0.5 rounded uppercase">
                           {addr.addressType}
                         </span>
-                        <span className="text-gray-500 font-semibold">{addr.phone}</span>
+                        <span className="text-sk-muted font-semibold">{addr.phone}</span>
                       </div>
                       <p className="text-gray-700 mt-1">
                         {addr.streetAddress}, {addr.city}, {addr.state} -{' '}
                         <span className="font-bold">{addr.pincode}</span>
                       </p>
                     </div>
-                  </div>
+                  </label>
                 ))}
 
                 {/* Add New Address Toggle */}
@@ -673,16 +794,19 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       {/* Full Name */}
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        <label htmlFor="checkout-fullName" className="block text-[11px] font-bold text-gray-700 mb-1">
                           Full Name *
                         </label>
                         <div className="relative">
                           <input
+                            id="checkout-fullName"
                             type="text"
                             placeholder="e.g. Rahul Sharma"
                             value={newAddress.fullName}
                             onChange={(e) => handleAddressChange('fullName', e.target.value)}
                             onBlur={() => handleAddressBlur('fullName')}
+                            aria-invalid={Boolean(addressTouched.fullName && addressErrors.fullName)}
+                            aria-describedby={addressTouched.fullName && addressErrors.fullName ? 'checkout-fullName-err' : undefined}
                             className={`w-full p-2.5 border rounded-xs text-xs transition pr-8 ${
                               addressTouched.fullName && addressErrors.fullName
                                 ? 'border-rose-500 bg-rose-50/20 text-rose-900 focus:outline-none focus:ring-1 focus:ring-rose-500'
@@ -696,7 +820,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                           )}
                         </div>
                         {addressTouched.fullName && addressErrors.fullName && (
-                          <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                          <p id="checkout-fullName-err" className="text-[10px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{addressErrors.fullName}</span>
                           </p>
@@ -705,17 +829,20 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
                       {/* Phone Number */}
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        <label htmlFor="checkout-phone" className="block text-[11px] font-bold text-gray-700 mb-1">
                           10-digit Mobile Number *
                         </label>
                         <div className="relative">
                           <input
+                            id="checkout-phone"
                             type="text"
                             maxLength={10}
                             placeholder="e.g. 9876543210"
                             value={newAddress.phone}
                             onChange={(e) => handleAddressChange('phone', e.target.value.replace(/\D/g, ''))}
                             onBlur={() => handleAddressBlur('phone')}
+                            aria-invalid={Boolean(addressTouched.phone && addressErrors.phone)}
+                            aria-describedby={addressTouched.phone && addressErrors.phone ? 'checkout-phone-err' : undefined}
                             className={`w-full p-2.5 border rounded-xs text-xs transition pr-8 font-mono ${
                               addressTouched.phone && addressErrors.phone
                                 ? 'border-rose-500 bg-rose-50/20 text-rose-900 focus:outline-none focus:ring-1 focus:ring-rose-500'
@@ -729,7 +856,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                           )}
                         </div>
                         {addressTouched.phone && addressErrors.phone && (
-                          <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                          <p id="checkout-phone-err" className="text-[10px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{addressErrors.phone}</span>
                           </p>
@@ -740,17 +867,20 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                       {/* Pincode */}
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        <label htmlFor="checkout-pincode" className="block text-[11px] font-bold text-gray-700 mb-1">
                           6-digit PIN Code *
                         </label>
                         <div className="relative">
                           <input
+                            id="checkout-pincode"
                             type="text"
                             maxLength={6}
                             placeholder="e.g. 560103"
                             value={newAddress.pincode}
                             onChange={(e) => handleAddressChange('pincode', e.target.value.replace(/\D/g, ''))}
                             onBlur={() => handleAddressBlur('pincode')}
+                            aria-invalid={Boolean(addressTouched.pincode && addressErrors.pincode)}
+                            aria-describedby={addressTouched.pincode && addressErrors.pincode ? 'checkout-pincode-err' : undefined}
                             className={`w-full p-2.5 border rounded-xs text-xs transition pr-8 font-mono ${
                               addressTouched.pincode && addressErrors.pincode
                                 ? 'border-rose-500 bg-rose-50/20 text-rose-900 focus:outline-none focus:ring-1 focus:ring-rose-500'
@@ -764,7 +894,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                           )}
                         </div>
                         {addressTouched.pincode && addressErrors.pincode && (
-                          <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                          <p id="checkout-pincode-err" className="text-[10px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{addressErrors.pincode}</span>
                           </p>
@@ -773,16 +903,19 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
                       {/* City */}
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        <label htmlFor="checkout-city" className="block text-[11px] font-bold text-gray-700 mb-1">
                           City *
                         </label>
                         <div className="relative">
                           <input
+                            id="checkout-city"
                             type="text"
                             placeholder="e.g. Bengaluru"
                             value={newAddress.city}
                             onChange={(e) => handleAddressChange('city', e.target.value)}
                             onBlur={() => handleAddressBlur('city')}
+                            aria-invalid={Boolean(addressTouched.city && addressErrors.city)}
+                            aria-describedby={addressTouched.city && addressErrors.city ? 'checkout-city-err' : undefined}
                             className={`w-full p-2.5 border rounded-xs text-xs transition pr-8 ${
                               addressTouched.city && addressErrors.city
                                 ? 'border-rose-500 bg-rose-50/20 text-rose-900 focus:outline-none focus:ring-1 focus:ring-rose-500'
@@ -796,7 +929,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                           )}
                         </div>
                         {addressTouched.city && addressErrors.city && (
-                          <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                          <p id="checkout-city-err" className="text-[10px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{addressErrors.city}</span>
                           </p>
@@ -805,16 +938,19 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
                       {/* State */}
                       <div>
-                        <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                        <label htmlFor="checkout-state" className="block text-[11px] font-bold text-gray-700 mb-1">
                           State *
                         </label>
                         <div className="relative">
                           <input
+                            id="checkout-state"
                             type="text"
                             placeholder="e.g. Karnataka"
                             value={newAddress.state}
                             onChange={(e) => handleAddressChange('state', e.target.value)}
                             onBlur={() => handleAddressBlur('state')}
+                            aria-invalid={Boolean(addressTouched.state && addressErrors.state)}
+                            aria-describedby={addressTouched.state && addressErrors.state ? 'checkout-state-err' : undefined}
                             className={`w-full p-2.5 border rounded-xs text-xs transition pr-8 ${
                               addressTouched.state && addressErrors.state
                                 ? 'border-rose-500 bg-rose-50/20 text-rose-900 focus:outline-none focus:ring-1 focus:ring-rose-500'
@@ -828,7 +964,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                           )}
                         </div>
                         {addressTouched.state && addressErrors.state && (
-                          <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                          <p id="checkout-state-err" className="text-[10px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
                             <AlertCircle className="w-3 h-3 shrink-0" />
                             <span>{addressErrors.state}</span>
                           </p>
@@ -838,15 +974,18 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
                     {/* Street Address */}
                     <div>
-                      <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                      <label htmlFor="checkout-streetAddress" className="block text-[11px] font-bold text-gray-700 mb-1">
                         Street Address / House No. / Flat *
                       </label>
                       <div className="relative">
                         <textarea
+                          id="checkout-streetAddress"
                           placeholder="Flat/House No., Building Name, Street/Sector"
                           value={newAddress.streetAddress}
                           onChange={(e) => handleAddressChange('streetAddress', e.target.value)}
                           onBlur={() => handleAddressBlur('streetAddress')}
+                          aria-invalid={Boolean(addressTouched.streetAddress && addressErrors.streetAddress)}
+                          aria-describedby={addressTouched.streetAddress && addressErrors.streetAddress ? 'checkout-street-err' : undefined}
                           rows={2}
                           className={`w-full p-2.5 border rounded-xs text-xs transition pr-8 ${
                             addressTouched.streetAddress && addressErrors.streetAddress
@@ -861,7 +1000,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                         )}
                       </div>
                       {addressTouched.streetAddress && addressErrors.streetAddress && (
-                        <p className="text-[10px] text-rose-600 font-semibold mt-1 flex items-center gap-1">
+                        <p id="checkout-street-err" className="text-[10px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
                           <AlertCircle className="w-3 h-3 shrink-0" />
                           <span>{addressErrors.streetAddress}</span>
                         </p>
@@ -934,11 +1073,11 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                 </button>
               </div>
 
-              <div className="p-5 space-y-6">
+              <div className="p-4 sm:p-5 space-y-6">
                 {/* SuperCoins Loyalty Redemption Toggle */}
-                <div className="p-3.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-xs flex items-center justify-between">
+                <div className="p-3.5 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-300 rounded-xs flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-2.5">
-                    <Award className="w-5 h-5 text-amber-600" />
+                    <Award className="w-5 h-5 text-amber-700 shrink-0" />
                     <div>
                       <span className="text-xs font-bold text-gray-900 block">
                         Use SuperCoins Balance
@@ -955,7 +1094,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                       onChange={(e) => setUseSuperCoins(e.target.checked)}
                       className="w-4 h-4 text-sk-orange accent-sk-orange rounded"
                     />
-                    <span className="text-xs font-bold text-amber-800">
+                    <span className="text-xs font-bold text-amber-900">
                       Redeem {Math.min(superCoinsBalance, 100)} Coins (-₹{Math.min(superCoinsBalance, 100)})
                     </span>
                   </label>
@@ -972,6 +1111,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                     const Icon = gw.icon;
                     return (
                       <button
+                        type="button"
                         key={gw.id}
                         onClick={() => setPaymentMethod(gw.id)}
                         className={`p-3 rounded-xs border text-xs font-bold flex flex-col items-center justify-center gap-1.5 transition cursor-pointer ${
@@ -996,40 +1136,69 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                         <div className="w-32 h-32 bg-gray-100 flex items-center justify-center border border-dashed border-gray-400 mx-auto">
                           <QrCode className="w-24 h-24 text-gray-800" />
                         </div>
-                        <span className="text-[10px] text-gray-500 font-semibold block mt-1">
+                        <span className="text-[10px] text-sk-muted font-semibold block mt-1">
                           Scan to pay with any UPI App
                         </span>
                       </div>
 
                       {/* UPI ID Form */}
-                      <div className="flex-1 w-full space-y-3">
-                        <label className="block text-xs font-bold text-gray-700">
+                      <div className="flex-1 w-full space-y-3 min-w-0">
+                        <label htmlFor="checkout-upi-id" className="block text-xs font-bold text-gray-700">
                           Enter VPA / UPI ID
                         </label>
                         <div className="flex gap-2">
                           <input
+                            id="checkout-upi-id"
                             type="text"
                             value={upiId}
-                            onChange={(e) => setUpiId(e.target.value)}
+                            onChange={(e) => {
+                              setUpiId(e.target.value);
+                              setUpiVerified(false);
+                              if (upiError) setUpiError('');
+                            }}
+                            onBlur={() => setUpiError(validateUpiId(upiId))}
+                            aria-invalid={Boolean(upiError)}
+                            aria-describedby={upiError ? 'checkout-upi-id-err' : undefined}
                             placeholder="username@bank"
-                            className="flex-1 text-xs p-2.5 border border-gray-300 rounded bg-white font-mono"
+                            className={`flex-1 min-w-0 text-xs p-2.5 border rounded bg-white font-mono focus:outline-none focus:ring-1 ${
+                              upiError
+                                ? 'border-rose-500 focus:ring-rose-500'
+                                : 'border-gray-300 focus:border-sk-navy focus:ring-sk-navy'
+                            }`}
                           />
                           <button
-                            onClick={() => setUpiVerified(true)}
-                            className="bg-sk-navy hover:bg-sk-navy-dark text-white text-xs font-bold px-4 py-2 rounded-xs cursor-pointer transition"
+                            type="button"
+                            onClick={() => {
+                              const err = validateUpiId(upiId);
+                              if (err) {
+                                setUpiError(err);
+                                setUpiVerified(false);
+                                return;
+                              }
+                              setUpiError('');
+                              setUpiVerified(true);
+                            }}
+                            className="bg-sk-navy hover:bg-sk-navy-dark text-white text-xs font-bold px-4 py-2 rounded-xs cursor-pointer transition shrink-0"
                           >
                             Verify
                           </button>
                         </div>
-                        {upiVerified && (
+                        {upiError && (
+                          <p id="checkout-upi-id-err" className="text-[11px] text-rose-700 font-semibold flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{upiError}</span>
+                          </p>
+                        )}
+                        {upiVerified && !upiError && (
                           <p className="text-xs font-bold text-sk-green flex items-center gap-1">
                             <Check className="w-4 h-4" /> Verified: Rahul Sharma (Axis Bank)
                           </p>
                         )}
 
-                        <div className="flex gap-2 pt-2">
+                        <div className="flex flex-wrap gap-2 pt-2">
                           {['GPay', 'PhonePe', 'Paytm', 'BHIM'].map((app) => (
                             <button
+                              type="button"
                               key={app}
                               onClick={() => setSelectedUpiApp(app)}
                               className={`text-[11px] font-bold px-3 py-1.5 rounded-full border transition cursor-pointer ${
@@ -1075,43 +1244,131 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                     {/* Inputs */}
                     <div className="grid grid-cols-2 gap-3 text-xs">
                       <div className="col-span-2">
-                        <label className="block text-gray-700 font-bold mb-1">Cardholder Name</label>
+                        <label htmlFor="checkout-card-holder" className="block text-gray-700 font-bold mb-1">Cardholder Name</label>
                         <input
+                          id="checkout-card-holder"
                           type="text"
                           value={cardHolder}
-                          onChange={(e) => setCardHolder(e.target.value)}
-                          className="w-full p-2 border border-gray-300 rounded bg-white uppercase font-bold"
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCardHolder(val);
+                            if (cardErrors.cardHolder) {
+                              setCardErrors((prev) => ({ ...prev, cardHolder: validateCardField('cardHolder', val) }));
+                            }
+                          }}
+                          onBlur={() =>
+                            setCardErrors((prev) => ({ ...prev, cardHolder: validateCardField('cardHolder', cardHolder) }))
+                          }
+                          aria-invalid={Boolean(cardErrors.cardHolder)}
+                          aria-describedby={cardErrors.cardHolder ? 'checkout-card-holder-err' : undefined}
+                          className={`w-full p-2 border rounded bg-white uppercase font-bold focus:outline-none focus:ring-1 ${
+                            cardErrors.cardHolder
+                              ? 'border-rose-500 focus:ring-rose-500'
+                              : 'border-gray-300 focus:border-sk-navy focus:ring-sk-navy'
+                          }`}
                         />
+                        {cardErrors.cardHolder && (
+                          <p id="checkout-card-holder-err" className="text-[11px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{cardErrors.cardHolder}</span>
+                          </p>
+                        )}
                       </div>
                       <div className="col-span-2">
-                        <label className="block text-gray-700 font-bold mb-1">Card Number</label>
+                        <label htmlFor="checkout-card-number" className="block text-gray-700 font-bold mb-1">Card Number</label>
                         <input
+                          id="checkout-card-number"
                           type="text"
                           value={cardNumber}
-                          onChange={(e) => setCardNumber(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCardNumber(val);
+                            if (cardErrors.cardNumber) {
+                              setCardErrors((prev) => ({ ...prev, cardNumber: validateCardField('cardNumber', val) }));
+                            }
+                          }}
+                          onBlur={() =>
+                            setCardErrors((prev) => ({ ...prev, cardNumber: validateCardField('cardNumber', cardNumber) }))
+                          }
+                          aria-invalid={Boolean(cardErrors.cardNumber)}
+                          aria-describedby={cardErrors.cardNumber ? 'checkout-card-number-err' : undefined}
                           maxLength={19}
-                          className="w-full p-2 border border-gray-300 rounded bg-white font-mono"
+                          className={`w-full p-2 border rounded bg-white font-mono focus:outline-none focus:ring-1 ${
+                            cardErrors.cardNumber
+                              ? 'border-rose-500 focus:ring-rose-500'
+                              : 'border-gray-300 focus:border-sk-navy focus:ring-sk-navy'
+                          }`}
                         />
+                        {cardErrors.cardNumber && (
+                          <p id="checkout-card-number-err" className="text-[11px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{cardErrors.cardNumber}</span>
+                          </p>
+                        )}
                       </div>
                       <div>
-                        <label className="block text-gray-700 font-bold mb-1">Expiry (MM/YY)</label>
+                        <label htmlFor="checkout-card-expiry" className="block text-gray-700 font-bold mb-1">Expiry (MM/YY)</label>
                         <input
+                          id="checkout-card-expiry"
                           type="text"
                           value={cardExpiry}
-                          onChange={(e) => setCardExpiry(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCardExpiry(val);
+                            if (cardErrors.cardExpiry) {
+                              setCardErrors((prev) => ({ ...prev, cardExpiry: validateCardField('cardExpiry', val) }));
+                            }
+                          }}
+                          onBlur={() =>
+                            setCardErrors((prev) => ({ ...prev, cardExpiry: validateCardField('cardExpiry', cardExpiry) }))
+                          }
+                          aria-invalid={Boolean(cardErrors.cardExpiry)}
+                          aria-describedby={cardErrors.cardExpiry ? 'checkout-card-expiry-err' : undefined}
                           maxLength={5}
-                          className="w-full p-2 border border-gray-300 rounded bg-white"
+                          className={`w-full p-2 border rounded bg-white focus:outline-none focus:ring-1 ${
+                            cardErrors.cardExpiry
+                              ? 'border-rose-500 focus:ring-rose-500'
+                              : 'border-gray-300 focus:border-sk-navy focus:ring-sk-navy'
+                          }`}
                         />
+                        {cardErrors.cardExpiry && (
+                          <p id="checkout-card-expiry-err" className="text-[11px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{cardErrors.cardExpiry}</span>
+                          </p>
+                        )}
                       </div>
                       <div>
-                        <label className="block text-gray-700 font-bold mb-1">CVV</label>
+                        <label htmlFor="checkout-card-cvv" className="block text-gray-700 font-bold mb-1">CVV</label>
                         <input
+                          id="checkout-card-cvv"
                           type="password"
                           value={cardCvv}
-                          onChange={(e) => setCardCvv(e.target.value)}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setCardCvv(val);
+                            if (cardErrors.cardCvv) {
+                              setCardErrors((prev) => ({ ...prev, cardCvv: validateCardField('cardCvv', val) }));
+                            }
+                          }}
+                          onBlur={() =>
+                            setCardErrors((prev) => ({ ...prev, cardCvv: validateCardField('cardCvv', cardCvv) }))
+                          }
+                          aria-invalid={Boolean(cardErrors.cardCvv)}
+                          aria-describedby={cardErrors.cardCvv ? 'checkout-card-cvv-err' : undefined}
                           maxLength={4}
-                          className="w-full p-2 border border-gray-300 rounded bg-white"
+                          className={`w-full p-2 border rounded bg-white focus:outline-none focus:ring-1 ${
+                            cardErrors.cardCvv
+                              ? 'border-rose-500 focus:ring-rose-500'
+                              : 'border-gray-300 focus:border-sk-navy focus:ring-sk-navy'
+                          }`}
                         />
+                        {cardErrors.cardCvv && (
+                          <p id="checkout-card-cvv-err" className="text-[11px] text-rose-700 font-semibold mt-1 flex items-center gap-1">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                            <span>{cardErrors.cardCvv}</span>
+                          </p>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -1120,13 +1377,14 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                 {/* GATEWAY 3: NET BANKING */}
                 {paymentMethod === 'NET_BANKING' && (
                   <div className="p-4 bg-gray-50 border border-gray-200 rounded-xs space-y-3">
-                    <label className="block text-xs font-bold text-gray-700">
+                    <span className="block text-xs font-bold text-gray-700">
                       Popular Supported Banks
-                    </label>
+                    </span>
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-xs">
                       {['HDFC', 'ICICI', 'State Bank of India', 'Axis Bank', 'Kotak', 'Punjab National'].map(
                         (b) => (
                           <button
+                            type="button"
                             key={b}
                             onClick={() => setSelectedBank(b)}
                             className={`p-3 rounded border text-left font-bold transition cursor-pointer ${
@@ -1149,28 +1407,39 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
                     <p className="text-xs text-gray-700">
                       Pay cash upon delivery at your doorstep. Please solve the security code challenge to confirm your booking.
                     </p>
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <div className="bg-amber-100 border-2 border-amber-300 px-4 py-2 font-mono font-black text-lg tracking-widest text-amber-900 select-none rounded">
                         {captchaCode}
                       </div>
                       <button
+                        type="button"
                         onClick={generateCaptcha}
-                        className="text-gray-500 hover:text-gray-800 p-1"
+                        className="text-sk-muted hover:text-gray-800 p-1 cursor-pointer"
                         title="New Captcha"
+                        aria-label="Generate new captcha"
                       >
                         <RefreshCw className="w-4 h-4" />
                       </button>
+                      <label htmlFor="checkout-cod-captcha" className="sr-only">
+                        Enter 4-digit security code
+                      </label>
                       <input
+                        id="checkout-cod-captcha"
                         type="text"
                         value={enteredCaptcha}
-                        onChange={(e) => setEnteredCaptcha(e.target.value)}
+                        onChange={(e) => {
+                          setEnteredCaptcha(e.target.value);
+                          if (captchaError) setCaptchaError('');
+                        }}
+                        aria-invalid={Boolean(captchaError)}
+                        aria-describedby={captchaError ? 'checkout-cod-captcha-err' : undefined}
                         placeholder="Enter 4 digits"
                         maxLength={4}
                         className="w-28 text-xs p-2 border border-gray-300 rounded bg-white font-mono font-bold"
                       />
                     </div>
                     {captchaError && (
-                      <p className="text-xs text-red-600 font-bold">{captchaError}</p>
+                      <p id="checkout-cod-captcha-err" className="text-xs text-red-700 font-bold">{captchaError}</p>
                     )}
                   </div>
                 )}
@@ -1258,11 +1527,25 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
 
       {/* Card OTP Verification Simulation Modal */}
       {showOtpModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div
+          ref={otpModalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="otp-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !isSubmitting) setShowOtpModal(false);
+          }}
+        >
           <div className="bg-white rounded-xs shadow-2xl max-w-sm w-full p-5 space-y-4">
             <div className="flex justify-between items-center border-b pb-2">
-              <span className="font-black text-sm text-sk-navy">Bank OTP Verification</span>
-              <button onClick={() => setShowOtpModal(false)} className="text-gray-400 hover:text-gray-600 cursor-pointer">
+              <span id="otp-modal-title" className="font-black text-sm text-sk-navy">Bank OTP Verification</span>
+              <button
+                type="button"
+                onClick={() => setShowOtpModal(false)}
+                aria-label="Close OTP verification modal"
+                className="text-sk-muted hover:text-gray-800 cursor-pointer p-1"
+              >
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -1270,14 +1553,35 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
               A 4-digit verification code was sent to your registered mobile number ending with 8291.
             </p>
             <div>
-              <label className="block text-[11px] font-bold text-gray-700 mb-1">Enter OTP</label>
+              <label htmlFor="checkout-otp-input" className="block text-[11px] font-bold text-gray-700 mb-1">Enter OTP</label>
               <input
+                ref={otpInputRef}
+                id="checkout-otp-input"
                 type="text"
                 value={otpValue}
-                onChange={(e) => setOtpValue(e.target.value)}
+                onChange={(e) => {
+                  setOtpValue(e.target.value);
+                  if (otpError) setOtpError('');
+                }}
+                onBlur={() => {
+                  if (!/^\d{4}$/.test((otpValue || '').trim())) {
+                    setOtpError('Please enter a valid 4-digit numeric OTP.');
+                  }
+                }}
+                aria-invalid={Boolean(otpError)}
+                aria-describedby={otpError ? 'checkout-otp-input-err' : undefined}
                 maxLength={4}
-                className="w-full text-center font-mono font-black text-lg p-2 border border-gray-300 rounded tracking-widest focus:outline-none focus:ring-1 focus:ring-sk-navy"
+                className={`w-full text-center font-mono font-black text-lg p-2 border rounded tracking-widest focus:outline-none focus:ring-1 ${
+                  otpError
+                    ? 'border-rose-500 focus:ring-rose-500'
+                    : 'border-gray-300 focus:ring-sk-navy'
+                }`}
               />
+              {otpError && (
+                <p id="checkout-otp-input-err" className="text-[11px] text-rose-700 font-semibold mt-1 text-center">
+                  {otpError}
+                </p>
+              )}
             </div>
             <button
               onClick={executeOrderPlacement}
@@ -1295,6 +1599,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
         <div
           role="status"
           aria-live="polite"
+          aria-busy="true"
           className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4 cursor-wait select-none"
         >
           <div className="bg-white rounded-lg shadow-2xl max-w-sm w-full p-6 text-center space-y-4">
@@ -1330,6 +1635,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
       {/* DEDICATED PAYMENT FAILURE VIEW / MODAL */}
       {paymentFailure && (
         <div
+          ref={failureModalRef}
           role="alertdialog"
           aria-modal="true"
           aria-labelledby="payment-failure-title"
@@ -1380,6 +1686,7 @@ export function CheckoutPage({ onOrderPlaced, onViewOrders, onBackToCart }) {
             {/* Action Buttons: Retry Payment, Change Payment Method, Back to Cart */}
             <div className="space-y-2 pt-1">
               <button
+                ref={failureRetryBtnRef}
                 type="button"
                 onClick={handleRetryPayment}
                 disabled={isSubmitting}

@@ -23,6 +23,7 @@ import { useCart } from '../context/CartContext';
 import { api } from '../api/client';
 import { filterFallbackProducts } from '../data/fallbackProducts';
 import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
+import { restoreFocusIfConnected, trapFocusInContainer } from '../utils/focusTrap';
 
 export function Navbar({
   onSearch,
@@ -64,6 +65,12 @@ export function Navbar({
   const userMenuRef = useRef(null);
   const userMenuButtonRef = useRef(null);
   const notificationsRef = useRef(null);
+  const mobileMenuDialogRef = useRef(null);
+  const mobileMenuCloseBtnRef = useRef(null);
+  const mobileMenuPrevFocusRef = useRef(null);
+  const notificationsModalRef = useRef(null);
+  const notificationsCloseBtnRef = useRef(null);
+  const notificationsPrevFocusRef = useRef(null);
 
   // Cart Badge Bounce trigger
   const [badgeBouncing, setBadgeBouncing] = useState(false);
@@ -139,7 +146,11 @@ export function Navbar({
       ) {
         setShowUserMenu(false);
       }
-      if (notificationsRef.current && !notificationsRef.current.contains(e.target)) {
+      if (
+        notificationsRef.current &&
+        !notificationsRef.current.contains(e.target) &&
+        !(notificationsModalRef.current && notificationsModalRef.current.contains(e.target))
+      ) {
         setShowNotifications(false);
       }
     }
@@ -178,17 +189,56 @@ export function Navbar({
     };
   }, []);
 
-  // Lock body scroll when mobile drawer is open, and auto-close when resized to desktop (>= 1024px)
+  // Lock body scroll and manage focus when mobile drawer is open, and auto-close when resized to desktop (>= 1024px)
   useEffect(() => {
     if (isMobileMenuOpen) {
+      mobileMenuPrevFocusRef.current = document.activeElement;
       document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
+      const timer = setTimeout(() => {
+        mobileMenuCloseBtnRef.current?.focus();
+      }, 0);
+      const handleTabKey = (e) => {
+        if (e.key === 'Tab') {
+          trapFocusInContainer(e, mobileMenuDialogRef.current);
+        }
+      };
+      document.addEventListener('keydown', handleTabKey);
+      return () => {
+        clearTimeout(timer);
+        document.body.style.overflow = '';
+        document.removeEventListener('keydown', handleTabKey);
+      };
     }
-    return () => {
-      document.body.style.overflow = '';
-    };
+    document.body.style.overflow = '';
+    restoreFocusIfConnected(mobileMenuPrevFocusRef);
   }, [isMobileMenuOpen]);
+
+  // Manage focus for mobile notification modal when open
+  useEffect(() => {
+    if (showNotifications) {
+      notificationsPrevFocusRef.current = document.activeElement;
+      const timer = setTimeout(() => {
+        if (notificationsCloseBtnRef.current && notificationsCloseBtnRef.current.offsetParent !== null) {
+          notificationsCloseBtnRef.current.focus();
+        }
+      }, 0);
+      const handleTabKey = (e) => {
+        if (
+          e.key === 'Tab' &&
+          notificationsModalRef.current &&
+          notificationsModalRef.current.offsetParent !== null
+        ) {
+          trapFocusInContainer(e, notificationsModalRef.current);
+        }
+      };
+      document.addEventListener('keydown', handleTabKey);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('keydown', handleTabKey);
+      };
+    }
+    restoreFocusIfConnected(notificationsPrevFocusRef);
+  }, [showNotifications]);
 
   useEffect(() => {
     const handleResize = () => {
@@ -328,8 +378,9 @@ export function Navbar({
           <button
             type="button"
             onClick={() => setSearchTerm('')}
-            className="h-full text-gray-400 hover:text-gray-700 transition cursor-pointer px-1 flex items-center justify-center"
+            className="h-full text-sk-muted hover:text-gray-800 transition cursor-pointer px-1 flex items-center justify-center"
             title="Clear search"
+            aria-label="Clear search"
           >
             <X className="w-4 h-4" />
           </button>
@@ -337,8 +388,9 @@ export function Navbar({
         <button
           type="button"
           onClick={onOpenVisualSearch}
-          className="h-full text-gray-400 hover:text-sk-orange transition px-1 cursor-pointer flex items-center justify-center"
+          className="h-full text-sk-muted hover:text-sk-orange transition px-1 cursor-pointer flex items-center justify-center"
           title="Visual Search / Search by Image"
+          aria-label="Visual Search / Search by Image"
         >
           <Camera className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
@@ -346,6 +398,7 @@ export function Navbar({
           type="submit"
           className="h-full text-sk-navy hover:text-sk-navy-dark transition px-1 cursor-pointer flex items-center justify-center"
           title="Search"
+          aria-label="Search"
         >
           <Search className="w-4 h-4 sm:w-5 sm:h-5" />
         </button>
@@ -411,10 +464,11 @@ export function Navbar({
             </div>
           ) : (
             suggestedProducts.map((p) => (
-              <div
+              <button
                 key={p.id}
+                type="button"
                 onClick={() => handleSelectSuggestion(p)}
-                className="p-2.5 hover:bg-blue-50/70 cursor-pointer flex items-center justify-between gap-3 transition"
+                className="w-full text-left p-2.5 hover:bg-blue-50/70 cursor-pointer flex items-center justify-between gap-3 transition"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <img
@@ -432,7 +486,7 @@ export function Navbar({
                     <p className="text-xs font-bold text-gray-900 truncate">
                       {p.title}
                     </p>
-                    <p className="text-[10px] text-gray-500 capitalize">
+                    <p className="text-[10px] text-sk-muted capitalize">
                       {p.brand} • {p.categoryName || 'Catalog'}
                     </p>
                   </div>
@@ -447,7 +501,7 @@ export function Navbar({
                     </span>
                   )}
                 </div>
-              </div>
+              </button>
             ))
           )}
         </div>
@@ -491,7 +545,7 @@ export function Navbar({
           </div>
           <div className="max-h-72 overflow-y-auto divide-y divide-gray-100">
             {notifications.length === 0 ? (
-              <div className="p-6 text-center text-gray-400 text-xs">
+              <div className="p-6 text-center text-sk-muted text-xs">
                 No notifications yet
               </div>
             ) : (
@@ -786,12 +840,14 @@ export function Navbar({
         <div className="hidden lg:flex items-center justify-between gap-5 py-2.5">
           {/* Brand Logo & Tagline (Isolated from vertical expansion) */}
           <div className="flex items-center gap-3 xl:gap-4 shrink-0">
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setCurrentView('home');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
-              className="flex items-center gap-2.5 cursor-pointer select-none shrink-0"
+              aria-label="ShopKart Home"
+              className="flex items-center gap-2.5 cursor-pointer select-none shrink-0 text-left"
             >
               <img
                 src="/logo.png"
@@ -806,13 +862,13 @@ export function Navbar({
               />
               <div className="flex flex-col justify-center leading-none">
                 <span className="font-black text-2xl tracking-tight text-white flex items-center whitespace-nowrap">
-                  Shop<span className="text-sk-orange">Kart</span>
+                  Shop<span className="text-sk-gold-soft">Kart</span>
                 </span>
                 <span className="text-[10px] text-amber-300 font-semibold tracking-wider uppercase mt-1 whitespace-nowrap">
                   Shop Smart • Live Better
                 </span>
               </div>
-            </div>
+            </button>
 
             {/* Persistent Home Button (Responsive to viewport room) */}
             <button
@@ -940,11 +996,13 @@ export function Navbar({
             </button>
 
             {/* Mathematically Centered Brand Logo */}
-            <div
+            <button
+              type="button"
               onClick={() => {
                 setCurrentView('home');
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               }}
+              aria-label="ShopKart Home"
               className="absolute left-1/2 -translate-x-1/2 flex items-center gap-2 cursor-pointer select-none pointer-events-auto"
             >
               <img
@@ -959,9 +1017,9 @@ export function Navbar({
                 className="w-8 h-8 object-contain rounded-md bg-white p-0.5 shadow-xs shrink-0"
               />
               <span className="font-black text-xl tracking-tight text-white whitespace-nowrap">
-                Shop<span className="text-sk-orange">Kart</span>
+                Shop<span className="text-sk-gold-soft">Kart</span>
               </span>
-            </div>
+            </button>
 
             {/* Right Controls: Search Trigger & Cart Badge */}
             <div className="flex items-center gap-2 z-10">
@@ -1019,7 +1077,13 @@ export function Navbar({
           Opens when Hamburger Icon is clicked
           ========================================================================= */}
       {isMobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden animate-in fade-in duration-200">
+        <div
+          ref={mobileMenuDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Navigation menu"
+          className="fixed inset-0 z-50 lg:hidden animate-in fade-in duration-200"
+        >
           {/* Backdrop Blur */}
           <div
             onClick={() => setIsMobileMenuOpen(false)}
@@ -1048,6 +1112,7 @@ export function Navbar({
                 </span>
               </div>
               <button
+                ref={mobileMenuCloseBtnRef}
                 type="button"
                 onClick={() => setIsMobileMenuOpen(false)}
                 className="p-1 text-white hover:text-amber-300 rounded-md transition cursor-pointer"
@@ -1398,10 +1463,19 @@ export function Navbar({
 
       {/* Mobile Notification Modal (Accessible on Mobile Screens) */}
       {showNotifications && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs lg:hidden">
+        <div
+          ref={notificationsModalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="mobile-notifications-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs lg:hidden"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowNotifications(false);
+          }}
+        >
           <div className="w-full max-w-sm bg-white text-gray-800 rounded-lg shadow-2xl border border-gray-100 overflow-hidden">
             <div className="px-4 py-3 bg-sk-navy text-white flex items-center justify-between">
-              <span className="font-bold text-xs uppercase tracking-wider">Notifications ({unreadCount})</span>
+              <span id="mobile-notifications-title" className="font-bold text-xs uppercase tracking-wider">Notifications ({unreadCount})</span>
               <div className="flex items-center gap-3">
                 {unreadCount > 0 && (
                   <button
@@ -1413,8 +1487,10 @@ export function Navbar({
                   </button>
                 )}
                 <button
+                  ref={notificationsCloseBtnRef}
                   type="button"
                   onClick={() => setShowNotifications(false)}
+                  aria-label="Close notifications"
                   className="p-1 hover:text-amber-300 transition cursor-pointer"
                 >
                   <X className="w-4 h-4" />
@@ -1423,7 +1499,7 @@ export function Navbar({
             </div>
             <div className="max-h-80 overflow-y-auto divide-y divide-gray-100">
               {notifications.length === 0 ? (
-                <div className="p-6 text-center text-gray-400 text-xs">
+                <div className="p-6 text-center text-sk-muted text-xs">
                   No notifications yet
                 </div>
               ) : (

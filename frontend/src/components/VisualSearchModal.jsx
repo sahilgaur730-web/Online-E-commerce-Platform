@@ -14,6 +14,7 @@ import {
 import { api } from '../api/client';
 import { useCart } from '../context/CartContext';
 import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
+import { restoreFocusIfConnected, trapFocusInContainer } from '../utils/focusTrap';
 
 const PRESET_SAMPLES = [
   {
@@ -75,17 +76,39 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
   const [addedProductId, setAddedProductId] = useState(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef(null);
+  const prevFocusRef = useRef(null);
+  const closeBtnRef = useRef(null);
+  const modalRef = useRef(null);
 
   const { addToCart } = useCart();
 
   useEffect(() => {
+    if (isOpen) {
+      prevFocusRef.current = document.activeElement;
+      const timer = setTimeout(() => closeBtnRef.current?.focus(), 0);
+      return () => clearTimeout(timer);
+    }
     if (!isOpen) {
       setSelectedImage(null);
       setSelectedPreset(null);
       setIsAnalyzing(false);
       setMatchedResults([]);
+      restoreFocusIfConnected(prevFocusRef);
     }
   }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        onClose();
+      } else if (e.key === 'Tab') {
+        trapFocusInContainer(e, modalRef.current);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
+  }, [isOpen, onClose]);
 
   const runVisualAnalysis = async (imageUrl, presetKeyword = '', presetTags = []) => {
     setIsAnalyzing(true);
@@ -178,18 +201,27 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs">
+    <div
+      ref={modalRef}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="visual-search-title"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-xs"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
       <div className="bg-white rounded-xs shadow-2xl max-w-3xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-gray-200">
         {/* Header */}
-        <div className="bg-gradient-to-r from-[#0A3B74] to-[#002F6C] p-4 text-white flex items-center justify-between shrink-0">
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-amber-300">
+        <div className="bg-gradient-to-r from-sk-navy to-sk-navy-dark p-4 text-white flex items-center justify-between shrink-0 gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-white/10 border border-white/20 flex items-center justify-center text-amber-300 shrink-0">
               <Camera className="w-5 h-5" />
             </div>
-            <div>
-              <h2 className="text-base font-black tracking-tight flex items-center gap-2">
+            <div className="min-w-0">
+              <h2 id="visual-search-title" className="text-base font-black tracking-tight flex flex-wrap items-center gap-2">
                 <span>Visual Search / Search by Image</span>
-                <span className="text-[10px] uppercase tracking-wider bg-[#FF7A00] text-white font-bold px-1.5 py-0.5 rounded-xs">
+                <span className="text-[10px] uppercase tracking-wider bg-sk-orange text-white font-bold px-1.5 py-0.5 rounded-xs">
                   AI Lens
                 </span>
               </h2>
@@ -199,8 +231,11 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
             </div>
           </div>
           <button
+            ref={closeBtnRef}
+            type="button"
             onClick={onClose}
-            className="text-white/80 hover:text-white transition p-1 cursor-pointer"
+            aria-label="Close visual search modal"
+            className="text-white/80 hover:text-white transition p-1 cursor-pointer shrink-0"
             title="Close"
           >
             <X className="w-5 h-5" />
@@ -213,6 +248,9 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
             <div className="space-y-6">
               {/* Drag & Drop File Upload Zone */}
               <div
+                role="button"
+                tabIndex={0}
+                aria-label="Upload an image for visual search"
                 onDragOver={(e) => {
                   e.preventDefault();
                   setIsDragOver(true);
@@ -220,10 +258,16 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                 onDragLeave={() => setIsDragOver(false)}
                 onDrop={handleDrop}
                 onClick={() => fileInputRef.current?.click()}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    fileInputRef.current?.click();
+                  }
+                }}
                 className={`border-2 border-dashed rounded-xs p-8 text-center cursor-pointer transition ${
                   isDragOver
-                    ? 'border-[#0A3B74] bg-blue-50/70 scale-[1.01]'
-                    : 'border-gray-300 hover:border-[#0A3B74] hover:bg-gray-50'
+                    ? 'border-sk-navy bg-blue-50/70 scale-[1.01]'
+                    : 'border-gray-300 hover:border-sk-navy hover:bg-gray-50'
                 }`}
               >
                 <input
@@ -233,29 +277,30 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                   onChange={handleFileUpload}
                   className="hidden"
                 />
-                <div className="w-14 h-14 rounded-full bg-blue-50 text-[#0A3B74] mx-auto flex items-center justify-center mb-3">
+                <div className="w-14 h-14 rounded-full bg-blue-50 text-sk-navy mx-auto flex items-center justify-center mb-3">
                   <Upload className="w-7 h-7" />
                 </div>
                 <h3 className="font-bold text-sm text-gray-900 mb-1">
                   Drag and drop an image here, or browse files
                 </h3>
-                <p className="text-xs text-gray-500 max-w-sm mx-auto">
+                <p className="text-xs text-sk-muted max-w-sm mx-auto">
                   Supports PNG, JPG, WEBP formats. Our neural image engine extracts visual attributes to find identical and similar catalog items.
                 </p>
               </div>
 
               {/* Sample Presets for Instant Testing */}
               <div>
-                <div className="flex items-center gap-1.5 text-xs font-bold text-gray-600 uppercase mb-3">
-                  <Scan className="w-4 h-4 text-[#FF7A00]" />
+                <div className="flex items-center gap-1.5 text-xs font-bold text-gray-700 uppercase mb-3">
+                  <Scan className="w-4 h-4 text-sk-orange" />
                   <span>Or try with sample visual categories:</span>
                 </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 min-[400px]:grid-cols-2 sm:grid-cols-3 gap-3">
                   {PRESET_SAMPLES.map((preset) => (
                     <button
+                      type="button"
                       key={preset.id}
                       onClick={() => handleSelectPreset(preset)}
-                      className="border border-gray-200 rounded-xs p-2 text-left hover:border-[#0A3B74] hover:shadow-sm transition bg-white flex items-center gap-2.5 cursor-pointer group"
+                      className="border border-gray-200 rounded-xs p-2 text-left hover:border-sk-navy hover:shadow-sm transition bg-white flex items-center gap-2.5 cursor-pointer group"
                     >
                       <img
                         src={preset.image}
@@ -269,10 +314,10 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                         className="w-12 h-12 object-cover rounded bg-gray-100 shrink-0 group-hover:scale-105 transition"
                       />
                       <div className="min-w-0">
-                        <p className="text-xs font-bold text-gray-800 truncate group-hover:text-[#0A3B74]">
+                        <p className="text-xs font-bold text-gray-800 truncate group-hover:text-sk-navy">
                           {preset.name}
                         </p>
-                        <p className="text-[10px] text-gray-500">{preset.category}</p>
+                        <p className="text-[10px] text-sk-muted">{preset.category}</p>
                       </div>
                     </button>
                   ))}
@@ -300,12 +345,13 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
 
                 <div className="flex-1 text-center sm:text-left min-w-0">
                   <div className="flex items-center justify-between gap-2 mb-1">
-                    <span className="text-xs font-bold text-gray-500 uppercase tracking-wide">
+                    <span className="text-xs font-bold text-sk-muted uppercase tracking-wide">
                       Active Image Query
                     </span>
                     <button
+                      type="button"
                       onClick={handleReset}
-                      className="text-xs text-[#0A3B74] hover:underline font-bold flex items-center gap-1 cursor-pointer"
+                      className="text-xs text-sk-navy hover:underline font-bold flex items-center gap-1 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" /> Change Image
                     </button>
@@ -316,17 +362,17 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
 
                   {isAnalyzing ? (
                     <div className="mt-3 space-y-2">
-                      <div className="flex items-center gap-2 text-xs font-semibold text-[#0A3B74]">
-                        <Scan className="w-4 h-4 animate-spin text-[#0A3B74]" />
+                      <div className="flex items-center gap-2 text-xs font-semibold text-sk-navy">
+                        <Scan className="w-4 h-4 animate-spin text-sk-navy" />
                         <span>{analysisStep}</span>
                       </div>
                       <div className="w-full bg-gray-200 rounded-full h-1.5 overflow-hidden">
-                        <div className="bg-[#0A3B74] h-full w-2/3 animate-pulse" />
+                        <div className="bg-sk-navy h-full w-2/3 animate-pulse" />
                       </div>
                     </div>
                   ) : (
                     <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-bold text-[#388E3C] flex items-center gap-1 bg-green-50 px-2 py-0.5 rounded-xs border border-green-200">
+                      <span className="text-xs font-bold text-sk-green flex items-center gap-1 bg-green-50 px-2 py-0.5 rounded-xs border border-green-200">
                         <CheckCircle className="w-3.5 h-3.5" />
                         Analysis Complete
                       </span>
@@ -342,12 +388,12 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
               {!isAnalyzing && (
                 <div>
                   <h4 className="text-xs font-black uppercase text-gray-700 tracking-wider mb-3 flex items-center gap-1.5">
-                    <Layers className="w-4 h-4 text-[#0A3B74]" />
+                    <Layers className="w-4 h-4 text-sk-navy" />
                     <span>Visually Similar Products Ranked by Match Score</span>
                   </h4>
 
                   {matchedResults.length === 0 ? (
-                    <div className="text-center py-8 text-gray-500 text-xs">
+                    <div className="text-center py-8 text-sk-muted text-xs">
                       No visually similar items matched in the catalog. Try another sample image.
                     </div>
                   ) : (
@@ -355,7 +401,7 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                       {matchedResults.map(({ product, matchScore }) => (
                         <div
                           key={product.id}
-                          className="border border-gray-200 rounded-xs p-3 hover:border-[#0A3B74] hover:shadow-md transition bg-white flex flex-col justify-between"
+                          className="border border-gray-200 rounded-xs p-3 hover:border-sk-navy hover:shadow-md transition bg-white flex flex-col justify-between"
                         >
                           <div className="flex gap-3">
                             <img
@@ -371,12 +417,12 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                             />
                             <div className="min-w-0 flex-1">
                               {/* Match Score Badge */}
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="bg-emerald-50 text-[#388E3C] border border-emerald-200 text-[10px] font-black px-1.5 py-0.5 rounded-xs">
+                              <div className="flex flex-wrap items-center gap-2 mb-1">
+                                <span className="bg-emerald-50 text-sk-green border border-emerald-200 text-[10px] font-black px-1.5 py-0.5 rounded-xs">
                                   {matchScore}% Visual Match
                                 </span>
-                                <div className="flex items-center gap-0.5 text-[10px] text-[#0A3B74] font-bold">
-                                  <ShieldCheck className="w-3 h-3 text-[#0A3B74]" />
+                                <div className="flex items-center gap-0.5 text-[10px] text-sk-navy font-bold">
+                                  <ShieldCheck className="w-3 h-3 text-sk-navy" />
                                   <span>Assured</span>
                                 </div>
                               </div>
@@ -384,14 +430,14 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
                               <p className="text-xs font-bold text-gray-900 truncate">
                                 {product.title}
                               </p>
-                              <p className="text-[10px] text-gray-500">{product.brand}</p>
+                              <p className="text-[10px] text-sk-muted">{product.brand}</p>
 
                               <div className="flex items-baseline gap-2 mt-1">
                                 <span className="text-xs font-black text-gray-900">
                                   ₹{product.price?.toLocaleString('en-IN')}
                                 </span>
                                 {product.discountPercentage > 0 && (
-                                  <span className="text-[10px] font-bold text-[#388E3C]">
+                                  <span className="text-[10px] font-bold text-sk-green">
                                     {product.discountPercentage}% off
                                   </span>
                                 )}
@@ -401,19 +447,21 @@ export function VisualSearchModal({ isOpen, onClose, onSelectProduct }) {
 
                           <div className="mt-3 pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
                             <button
+                              type="button"
                               onClick={() => {
                                 onSelectProduct(product.id);
                                 onClose();
                               }}
-                              className="text-xs font-bold text-[#0A3B74] hover:underline flex items-center gap-1 cursor-pointer"
+                              className="text-xs font-bold text-sk-navy hover:underline flex items-center gap-1 cursor-pointer"
                             >
                               <span>View Product</span>
                               <ArrowRight className="w-3.5 h-3.5" />
                             </button>
 
                             <button
+                              type="button"
                               onClick={() => handleAddToCart(product)}
-                              className="bg-[#FF7A00] hover:bg-[#E66A00] text-white font-bold text-[11px] px-3 py-1 rounded-xs transition shadow-xs flex items-center gap-1 cursor-pointer"
+                              className="bg-sk-orange hover:bg-sk-orange-hover text-white font-bold text-[11px] px-3 py-1 rounded-xs transition shadow-xs flex items-center gap-1 cursor-pointer"
                             >
                               {addedProductId === product.id ? (
                                 <>

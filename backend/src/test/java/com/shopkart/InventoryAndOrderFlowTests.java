@@ -5,9 +5,14 @@ import com.shopkart.dto.AddToCartRequest;
 import com.shopkart.dto.CartSummaryDto;
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
+import com.shopkart.model.OrderStatus;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.service.CartService;
 import com.shopkart.service.InventoryService;
 import com.shopkart.service.OrderService;
@@ -15,13 +20,19 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -167,8 +178,8 @@ public class InventoryAndOrderFlowTests {
         com.shopkart.dto.ProductDto updated = productService.updateProductStock(product.getId(), currentStock + 10, seller1.getId(), seller1.getEmail(), false);
         assertEquals(currentStock + 10, updated.getStock());
 
-        // 2. Another seller cannot restock product belonging to seller1
-        assertThrows(BadRequestException.class, () -> {
+        // 2. Another seller cannot restock product belonging to seller1 (403)
+        assertThrows(AccessDeniedException.class, () -> {
             productService.updateProductStock(product.getId(), currentStock + 50, seller2.getId(), seller2.getEmail(), false);
         });
 

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { CartProvider } from './context/CartContext';
-import { ToastProvider } from './context/ToastContext';
+import { ToastProvider, useToast } from './context/ToastContext';
 import { Navbar } from './components/Navbar';
 import { CategoryBar } from './components/CategoryBar';
 import { Footer } from './components/Footer';
@@ -26,6 +26,7 @@ import { api } from './api/client';
 
 function MainApp() {
   const { isAuthenticated } = useAuth();
+  const toast = useToast();
   const [currentView, setCurrentView] = useState('home');
   const [selectedProductId, setSelectedProductId] = useState(null);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
@@ -72,8 +73,23 @@ function MainApp() {
         setWishlistIds([...wishlistIds, productId]);
       }
     } catch (e) {
-      alert(e.message || 'Failed to update wishlist');
+      toast.error(e.message || 'Failed to update wishlist');
     }
+  };
+
+  const handleViewCatalog = (filters = {}) => {
+    if (filters?.dealOfTheDay) {
+      setSelectedCategory('mega-deals');
+    } else if (filters?.topOffer) {
+      setSelectedCategory('top-offers');
+    } else if (filters?.categorySlug) {
+      setSelectedCategory(filters.categorySlug);
+    } else {
+      setSelectedCategory('');
+    }
+    setSearchKeyword(filters?.keyword || '');
+    setCurrentView('catalog');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleSelectProduct = (id) => {
@@ -108,7 +124,7 @@ function MainApp() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F1F3F6] text-[#212121]">
+    <div className="min-h-screen flex flex-col bg-sk-bg text-sk-ink">
       {/* Global Navigation Bar */}
       <Navbar
         onSearch={handleSearch}
@@ -136,7 +152,7 @@ function MainApp() {
           <HomePage
             onSelectProduct={handleSelectProduct}
             onSelectCategory={handleSelectCategory}
-            onViewCatalog={() => setCurrentView('catalog')}
+            onViewCatalog={handleViewCatalog}
             onWishlistToggle={handleWishlistToggle}
             wishlistIds={wishlistIds}
             onOpenStreak={() => setDailyStreakOpen(true)}
@@ -198,6 +214,7 @@ function MainApp() {
           <WishlistPage
             onSelectProduct={handleSelectProduct}
             onContinueShopping={() => setCurrentView('home')}
+            onWishlistSynced={loadWishlistIds}
           />
         )}
 
@@ -217,7 +234,10 @@ function MainApp() {
 
       {/* Automated Abandoned Cart Toast Mock (Agent 13) */}
       {currentView !== 'checkout' && currentView !== 'cart' && (
-        <AbandonedCartToast onResumeCheckout={() => setCurrentView('checkout')} />
+        <AbandonedCartToast
+          onResumeCheckout={() => setCurrentView('checkout')}
+          bottomClass={currentView === 'product' ? 'bottom-20 md:bottom-4' : 'bottom-4'}
+        />
       )}
 
       {/* Authentication Modal */}

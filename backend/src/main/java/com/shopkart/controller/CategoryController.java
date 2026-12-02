@@ -2,13 +2,14 @@ package com.shopkart.controller;
 
 import com.shopkart.common.ApiResponse;
 import com.shopkart.dto.CategoryDto;
-import com.shopkart.entity.Category;
 import com.shopkart.service.CategoryService;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * REST controller for catalog category exploration and navigation.
@@ -33,10 +34,7 @@ public class CategoryController {
      */
     @GetMapping
     public ResponseEntity<ApiResponse<List<CategoryDto>>> getAllCategories() {
-        List<CategoryDto> dtos = categoryService.getAllCategories().stream()
-                .map(CategoryDto::fromEntity)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(ApiResponse.ok(dtos));
+        return ResponseEntity.ok(ApiResponse.ok(categoryService.getAllCategories()));
     }
 
     /**
@@ -46,10 +44,7 @@ public class CategoryController {
      */
     @GetMapping("/top")
     public ResponseEntity<ApiResponse<List<CategoryDto>>> getTopLevelCategories() {
-        List<CategoryDto> dtos = categoryService.getTopLevelCategories().stream()
-                .map(CategoryDto::fromEntity)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(ApiResponse.ok(dtos));
+        return ResponseEntity.ok(ApiResponse.ok(categoryService.getTopLevelCategories()));
     }
 
     /**
@@ -60,7 +55,6 @@ public class CategoryController {
      */
     @GetMapping("/{slug}")
     public ResponseEntity<ApiResponse<CategoryDto>> getCategoryBySlug(@PathVariable String slug) {
-        Category category = categoryService.getCategoryBySlug(slug);
-        return ResponseEntity.ok(ApiResponse.ok(CategoryDto.fromEntity(category)));
+        return ResponseEntity.ok(ApiResponse.ok(categoryService.getCategoryBySlug(slug)));
     }
 }

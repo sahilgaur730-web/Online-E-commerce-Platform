@@ -1,12 +1,13 @@
 package com.shopkart.service;
 
-import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.ActiveDealsResponseDto;
 import com.shopkart.dto.FlashDealCreateRequest;
 import com.shopkart.dto.FlashDealDto;
 import com.shopkart.entity.FlashDeal;
 import com.shopkart.entity.Product;
 import com.shopkart.entity.ProductImage;
+import com.shopkart.exception.BadRequestException;
+import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.repository.FlashDealRepository;
 import com.shopkart.repository.ProductRepository;
 import org.springframework.stereotype.Service;
@@ -20,6 +21,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Business service managing time-bounded promotional flash deals, countdown windows,
+ * admin curation, and stock-limit oversell protection during checkout.
+ */
 @Service
 public class FlashDealService {
 
@@ -163,6 +168,14 @@ public class FlashDealService {
         flashDealRepository.delete(deal);
     }
 
+    /**
+     * Records purchased units against active flash deals for the product, rejecting any
+     * purchase that would exceed the deal's configured {@code stockLimit}.
+     *
+     * @param productId purchased product ID
+     * @param quantity purchased quantity
+     * @throws BadRequestException if {@code soldCount + quantity > stockLimit}
+     */
     @Transactional
     public void recordPurchase(Long productId, int quantity) {
         if (productId == null || quantity <= 0) {
@@ -173,6 +186,12 @@ public class FlashDealService {
         for (FlashDeal deal : activeDeals) {
             if (deal.getProduct().getId().equals(productId)) {
                 int newSold = deal.getSoldCount() + quantity;
+                if (newSold > deal.getStockLimit()) {
+                    int remaining = Math.max(0, deal.getStockLimit() - deal.getSoldCount());
+                    throw new BadRequestException("Flash deal stock limit exceeded for '"
+                            + deal.getProduct().getTitle() + "'. Requested: " + quantity
+                            + ", Remaining deal stock: " + remaining);
+                }
                 deal.setSoldCount(newSold);
                 if (newSold >= deal.getStockLimit()) {
                     deal.setActive(false);

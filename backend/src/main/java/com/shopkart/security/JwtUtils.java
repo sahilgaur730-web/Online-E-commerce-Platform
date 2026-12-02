@@ -1,7 +1,9 @@
 package com.shopkart.security;
 
 import com.shopkart.config.properties.JwtProperties;
-import io.jsonwebtoken.*;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -11,6 +13,9 @@ import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
+/**
+ * Cryptographic utility component for issuing, parsing, and validating HMAC-SHA256 JWT tokens.
+ */
 @Component
 public class JwtUtils {
 
@@ -52,12 +57,19 @@ public class JwtUtils {
         return claims.getSubject();
     }
 
+    /**
+     * Validates JWT signature integrity and expiration timestamp.
+     *
+     * @param token raw compact JWT string
+     * @return {@code true} if valid and unexpired, {@code false} otherwise
+     */
     public boolean validateToken(String token) {
         try {
             Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
             return true;
         } catch (JwtException | IllegalArgumentException e) {
-            logger.error("Invalid JWT token: {}", e.getMessage());
+            // Log client token rejections at WARN rather than ERROR to avoid alerting on expected 401 traffic
+            logger.warn("Invalid or expired JWT token: {}", e.getMessage());
             return false;
         }
     }

@@ -47,3 +47,11 @@ cors:
 
 payment:
   mock-enabled: false
+
+server:
+  forward-headers-strategy: native
+
+management:
+  health:
+    redis:
+      enabled: true

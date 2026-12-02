@@ -6,6 +6,9 @@ import org.springframework.boot.context.properties.ConfigurationPropertiesScan;
 import org.springframework.data.web.config.EnableSpringDataWebSupport;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
+/**
+ * Main Spring Boot application entrypoint for the ShopKart modular monolith backend.
+ */
 @SpringBootApplication
 @EnableScheduling
 @ConfigurationPropertiesScan

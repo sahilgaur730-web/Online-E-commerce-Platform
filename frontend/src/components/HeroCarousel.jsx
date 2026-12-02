@@ -10,8 +10,8 @@ const SLIDES = [
     badge: 'UP TO 80% OFF',
     desc: 'Laptops, Flagship Mobiles, Wireless Headphones & Smart Accessories',
     cta: 'Shop Mega Deals',
-    bg: 'from-[#0A3B74] to-[#1E56A0]',
-    accentColor: 'text-[#FFE500]',
+    bg: 'from-sk-navy to-sk-navy-light',
+    accentColor: 'text-sk-gold',
     image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?w=800&q=80',
     fallbackImage: 'https://images.unsplash.com/photo-1546435770-a3e426bf472b?w=800&q=80',
     category: 'electronics',
@@ -23,8 +23,8 @@ const SLIDES = [
     badge: 'EXTRA ₹5,000 OFF ON EXCHANGE',
     desc: 'Apple iPhone 15, Galaxy S24 Ultra, OnePlus 12 & more with No Cost EMI',
     cta: 'Explore Smartphones',
-    bg: 'from-[#1A237E] to-[#283593]',
-    accentColor: 'text-[#00E5FF]',
+    bg: 'from-indigo-950 to-indigo-800',
+    accentColor: 'text-sk-cyan',
     image: 'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?w=800&q=80',
     fallbackImage: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=800&q=80',
     category: 'mobiles',
@@ -36,8 +36,8 @@ const SLIDES = [
     badge: 'STARTING AT ₹2,199',
     desc: '4K OLED Smart TVs, Digital Air Fryers & High-Performance Audio Systems',
     cta: 'Upgrade Your Home',
-    bg: 'from-[#1B5E20] to-[#2E7D32]',
-    accentColor: 'text-[#FFE082]',
+    bg: 'from-emerald-950 to-sk-green',
+    accentColor: 'text-sk-gold-soft',
     image: 'https://images.unsplash.com/photo-1593359677879-a4bb92f829d1?w=800&q=80',
     fallbackImage: 'https://images.unsplash.com/photo-1461151304267-38535e780c79?w=800&q=80',
     category: 'appliances',
@@ -59,10 +59,10 @@ export function HeroCarousel({ onSelectCategory }) {
   return (
     <div className="relative overflow-hidden bg-gray-900 text-white select-none">
       <div className={`w-full bg-gradient-to-r ${slide.bg} transition-colors duration-700`}>
-        <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6 py-6 md:py-10 flex flex-col md:flex-row items-center justify-between gap-4 md:gap-8 h-[560px] sm:h-[500px] md:h-[400px]">
+        <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6 py-8 md:py-10 pb-12 md:pb-10 flex flex-col md:flex-row items-center justify-between gap-4 md:gap-8 min-h-[460px] sm:min-h-[420px] md:min-h-[380px]">
           {/* Text Content */}
-          <div className="w-full max-w-xl space-y-2.5 md:space-y-3 z-10 h-[260px] sm:h-[220px] md:h-[260px] flex flex-col justify-center">
-            <span className="inline-block bg-[#FF7A00] text-white text-xs font-bold tracking-wider px-3 py-1 rounded-sm uppercase self-start">
+          <div className="w-full max-w-xl space-y-2.5 md:space-y-3 z-10 min-h-[200px] flex flex-col justify-center">
+            <span className="inline-block bg-sk-orange text-white text-xs font-bold tracking-wider px-3 py-1 rounded-sm uppercase self-start">
               {slide.badge}
             </span>
             <h1 className="text-2xl sm:text-3xl md:text-4xl lg:text-5xl font-black tracking-tight text-white leading-tight">

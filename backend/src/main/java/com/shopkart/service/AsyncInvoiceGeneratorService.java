@@ -41,6 +41,17 @@ public class AsyncInvoiceGeneratorService {
     }
 
     /**
+     * Removes a pending order snapshot if the checkout transaction rolls back before commit.
+     *
+     * @param orderId rolled-back order primary key ID
+     */
+    public void clearOrderSnapshot(Long orderId) {
+        if (orderId != null) {
+            pendingOrderSnapshots.remove(orderId);
+        }
+    }
+
+    /**
      * Retrieves a cached invoice receipt if already generated in the background.
      */
     public Optional<InvoiceReceiptDTO> getCachedInvoice(Long orderId) {

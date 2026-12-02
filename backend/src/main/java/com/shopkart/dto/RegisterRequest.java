@@ -65,9 +65,7 @@ public class RegisterRequest {
     }
 
     public void setRole(Role role) {
-        if (role == Role.ADMIN) {
-            throw new com.shopkart.exception.BadRequestException("Registration as ADMIN is not permitted");
-        }
+        // Role.ADMIN rejection is enforced in AuthService.register rather than inside the JSON setter
         this.role = (role != null) ? role : Role.BUYER;
     }
 

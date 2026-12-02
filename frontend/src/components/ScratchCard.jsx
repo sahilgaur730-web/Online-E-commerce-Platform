@@ -148,9 +148,9 @@ export function ScratchCard({
   };
 
   return (
-    <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-dashed border-[#FF7A00] rounded-xs p-5 text-center relative overflow-hidden shadow-sm">
+    <div className="bg-gradient-to-br from-amber-50 to-orange-50 border-2 border-dashed border-sk-orange rounded-xs p-5 text-center relative overflow-hidden shadow-sm">
       <div className="flex items-center justify-center gap-2 mb-2">
-        <Gift className="w-5 h-5 text-[#FF7A00]" />
+        <Gift className="w-5 h-5 text-sk-orange" />
         <h3 className="font-extrabold text-sm uppercase tracking-wider text-gray-900">
           Post-Purchase Mystery Scratch Card
         </h3>
@@ -160,27 +160,29 @@ export function ScratchCard({
       </p>
 
       {/* Card wrapper */}
-      <div className="relative w-72 h-36 mx-auto rounded-xs overflow-hidden border border-gray-300 shadow-md bg-white select-none">
+      <div className="relative w-72 max-w-full h-36 mx-auto rounded-xs overflow-hidden border border-gray-300 shadow-md bg-white select-none">
         {/* Underlying Prize */}
         <div className="absolute inset-0 flex flex-col items-center justify-center p-3 bg-gradient-to-r from-blue-50 to-amber-50">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-[#0A3B74]">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-sk-navy">
             <Award className="w-4 h-4" />
             <span>Bonus: +{coinsBonus} SuperCoins Credited!</span>
           </div>
           <span className="text-xs font-semibold text-gray-700 mt-1">{discountText}</span>
           <div className="mt-2 flex items-center gap-2 bg-white px-3 py-1.5 rounded border border-dashed border-gray-400">
-            <span className="font-mono font-black text-sm tracking-wider text-[#FF7A00]">
+            <span className="font-mono font-black text-sm tracking-wider text-sk-orange">
               {promoCode}
             </span>
             <button
+              type="button"
               onClick={handleCopyCode}
-              className="text-gray-500 hover:text-gray-900 transition p-1 cursor-pointer"
+              className="text-gray-600 hover:text-gray-900 transition p-1 cursor-pointer"
               title="Copy Promo Code"
+              aria-label="Copy promo code"
             >
-              {copied ? <Check className="w-3.5 h-3.5 text-green-600" /> : <Copy className="w-3.5 h-3.5" />}
+              {copied ? <Check className="w-3.5 h-3.5 text-sk-green" /> : <Copy className="w-3.5 h-3.5" />}
             </button>
           </div>
-          <span className="text-[10px] text-gray-400 mt-1">Valid on cart value above ₹999</span>
+          <span className="text-[10px] text-sk-muted mt-1">Valid on cart value above ₹999</span>
         </div>
 
         {/* Scratchable Canvas Layer */}
@@ -204,13 +206,14 @@ export function ScratchCard({
       <div className="mt-3 flex items-center justify-center gap-4">
         {!isRevealed ? (
           <button
+            type="button"
             onClick={handleRevealAll}
-            className="text-xs text-[#0A3B74] font-bold hover:underline cursor-pointer"
+            className="text-xs text-sk-navy font-bold hover:underline cursor-pointer"
           >
             Auto-Reveal Reward
           </button>
         ) : (
-          <span className="text-xs font-bold text-[#388E3C] flex items-center gap-1">
+          <span className="text-xs font-bold text-sk-green flex items-center gap-1">
             <Check className="w-3.5 h-3.5" /> Reward Unlocked & Added to Account
           </span>
         )}

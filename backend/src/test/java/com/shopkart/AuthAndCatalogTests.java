@@ -1,7 +1,11 @@
 package com.shopkart;
 
 import com.shopkart.exception.BadRequestException;
-import com.shopkart.dto.*;
+import com.shopkart.dto.AuthResponse;
+import com.shopkart.dto.DashboardStatsDto;
+import com.shopkart.dto.LoginRequest;
+import com.shopkart.dto.ProductDto;
+import com.shopkart.dto.RegisterRequest;
 import com.shopkart.model.Role;
 import com.shopkart.service.AuthService;
 import com.shopkart.service.DashboardService;
@@ -16,9 +20,12 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.util.List;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @ActiveProfiles("test")

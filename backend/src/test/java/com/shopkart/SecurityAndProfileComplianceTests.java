@@ -32,6 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
@@ -220,7 +221,10 @@ public class SecurityAndProfileComplianceTests {
             "spring.data.redis.host=localhost",
             "jwt.secret=c2hvcGthcnQtcHJvZC1jb21wbGlhbmNlLXRlc3Qtand0LXNlY3JldC0yNTZiaXRzLWtleSE=",
             "jwt.expirationMs=86400000",
-            "payment.mock-enabled=true"
+            "payment.mock-enabled=false",
+            "payment.sandbox-key=rzp_live_complianceKey987654321",
+            "payment.sandbox-secret=prod_compliance_secret_value_987654",
+            "payment.webhook-secret=whsec_prod_compliance_987654321"
     })
     class ProductionProfileComplianceTests {
 
@@ -376,10 +380,16 @@ public class SecurityAndProfileComplianceTests {
         }
 
         @Test
-        @DisplayName("Test 6G: Payment mock mode is strictly disabled under prod profile even if payment.mock-enabled=true")
+        @DisplayName("Test 6G: Payment mock mode is disabled in prod and PaymentProperties fails fast if mockEnabled=true")
         void testMockPaymentDisabledInProdProfile() {
             com.shopkart.service.PaymentService ps = applicationContext.getBean(com.shopkart.service.PaymentService.class);
             assertFalse(ps.isMockMode(), "Payment mock mode MUST NEVER be active under prod profile");
+
+            com.shopkart.config.properties.PaymentProperties props = new com.shopkart.config.properties.PaymentProperties();
+            props.setEnvironment(applicationContext.getEnvironment());
+            props.setMockEnabled(true);
+            assertThrows(IllegalStateException.class, props::validateConfig,
+                    "PaymentProperties must fail fast at startup when mockEnabled=true under prod profile");
         }
     }
 
@@ -423,6 +433,14 @@ public class SecurityAndProfileComplianceTests {
                         assertFalse(List.of(401, 403).contains(status),
                                 "OpenAPI docs should NOT return 401/403 under dev profile, got: " + status);
                     });
+        }
+
+        @Test
+        @DisplayName("Dev Profile: Actuator health endpoint returns 200 UP without external Redis")
+        void testActuatorHealthUpInDevProfile() throws Exception {
+            mockMvc.perform(get("/actuator/health"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("UP"));
         }
     }
 }

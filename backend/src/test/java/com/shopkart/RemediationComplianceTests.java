@@ -1,15 +1,37 @@
 package com.shopkart;
 
-import com.shopkart.dto.*;
-import com.shopkart.entity.*;
+import com.shopkart.dto.AddToCartRequest;
+import com.shopkart.dto.CreateOrderRequest;
+import com.shopkart.dto.OrderDto;
+import com.shopkart.dto.PaymentIntentRequest;
+import com.shopkart.dto.PaymentResponse;
+import com.shopkart.dto.PaymentVerificationRequest;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.Order;
+import com.shopkart.entity.PaymentTransaction;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.SubOrder;
+import com.shopkart.entity.User;
 import com.shopkart.exception.BadRequestException;
 import com.shopkart.model.OrderStatus;
 import com.shopkart.model.PaymentStatus;
 import com.shopkart.model.Role;
-import com.shopkart.repository.*;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.IdempotencyRecordRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.PaymentTransactionRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.SubOrderRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.security.JwtUtils;
 import com.shopkart.security.UserPrincipal;
-import com.shopkart.service.*;
+import com.shopkart.service.CartService;
+import com.shopkart.service.IdempotencyService;
+import com.shopkart.service.OrderExpirationScheduler;
+import com.shopkart.service.OrderService;
+import com.shopkart.service.PaymentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -37,14 +59,31 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.time.LocalDateTime;
-import java.util.*;
-import java.util.concurrent.*;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Optional;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -163,7 +202,9 @@ public class RemediationComplianceTests {
         StringBuilder hex = new StringBuilder();
         for (byte b : hash) {
             String h = Integer.toHexString(0xff & b);
-            if (h.length() == 1) hex.append('0');
+            if (h.length() == 1) {
+                hex.append('0');
+            }
             hex.append(h);
         }
         return hex.toString();

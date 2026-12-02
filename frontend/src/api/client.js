@@ -313,6 +313,8 @@ export const api = {
 
   // Admin
   getAdminDashboard: () => apiRequest('/admin/dashboard'),
+  getJdbcSalesSummary: (topLimit = 5) =>
+    apiRequest(`/admin/reports/jdbc-sales-summary?topLimit=${topLimit}`),
   getAdminUsers: () => apiRequest('/admin/users'),
   updateUserRole: (id, role) =>
     apiRequest(`/admin/users/${id}/role`, {
@@ -328,6 +330,11 @@ export const api = {
     apiRequest(`/admin/inventory/low-stock?threshold=${threshold}`),
   updateProductStock: (id, stock) =>
     apiRequest(`/seller/products/${id}/stock`, {
+      method: 'PUT',
+      body: JSON.stringify({ stock }),
+    }),
+  updateAdminProductStock: (productId, stock) =>
+    apiRequest(`/admin/inventory/${productId}/stock`, {
       method: 'PUT',
       body: JSON.stringify({ stock }),
     }),

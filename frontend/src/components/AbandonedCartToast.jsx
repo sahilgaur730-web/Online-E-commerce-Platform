@@ -3,7 +3,7 @@ import { ArrowRight, X } from 'lucide-react';
 import { useCart } from '../context/CartContext';
 import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
 
-export function AbandonedCartToast({ onResumeCheckout }) {
+export function AbandonedCartToast({ onResumeCheckout, bottomClass = 'bottom-4' }) {
   const { cart } = useCart();
   const [visible, setVisible] = useState(false);
   const [dismissed, setDismissed] = useState(false);
@@ -22,13 +22,13 @@ export function AbandonedCartToast({ onResumeCheckout }) {
   const firstItem = cart.items[0];
 
   return (
-    <div className="fixed bottom-4 left-4 right-4 sm:right-auto sm:max-w-sm z-40 bg-white rounded-lg shadow-2xl border-2 border-sk-navy p-3 sm:p-4 flex items-center gap-3">
+    <div className={`fixed ${bottomClass} left-4 right-4 sm:right-auto sm:max-w-sm z-30 bg-white rounded-lg shadow-2xl border-2 border-sk-navy p-3 sm:p-4 flex items-center gap-3`}>
       <button
         onClick={() => {
           setVisible(false);
           setDismissed(true);
         }}
-        className="absolute top-2 right-2 text-gray-400 hover:text-gray-600 transition cursor-pointer"
+        className="absolute top-2 right-2 text-sk-muted hover:text-gray-800 transition cursor-pointer"
         aria-label="Dismiss cart reminder"
       >
         <X className="w-4 h-4" />

@@ -4,18 +4,23 @@ import com.shopkart.exception.BadRequestException;
 import com.shopkart.exception.ResourceNotFoundException;
 import com.shopkart.dto.ProductCreateRequest;
 import com.shopkart.dto.ProductDto;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.ProductImage;
+import com.shopkart.entity.User;
 import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.FlashDealRepository;
 import com.shopkart.repository.ProductImageRepository;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.repository.UserRepository;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -23,7 +28,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 import java.util.stream.Collectors;
 
 /**
@@ -38,7 +45,8 @@ public class ProductService {
     private final UserRepository userRepository;
     private final ProductImageRepository productImageRepository;
     private final AuditService auditService;
-    private final com.shopkart.repository.FlashDealRepository flashDealRepository;
+    private final FlashDealRepository flashDealRepository;
+    private final ProductMapper productMapper;
 
     public ProductService(
             ProductRepository productRepository,
@@ -46,15 +54,30 @@ public class ProductService {
             UserRepository userRepository,
             ProductImageRepository productImageRepository,
             AuditService auditService,
-            com.shopkart.repository.FlashDealRepository flashDealRepository) {
+            FlashDealRepository flashDealRepository) {
+        this(productRepository, categoryRepository, userRepository, productImageRepository,
+                auditService, flashDealRepository, new ProductMapper());
+    }
+
+    @Autowired
+    public ProductService(
+            ProductRepository productRepository,
+            CategoryRepository categoryRepository,
+            UserRepository userRepository,
+            ProductImageRepository productImageRepository,
+            AuditService auditService,
+            FlashDealRepository flashDealRepository,
+            ProductMapper productMapper) {
         this.productRepository = productRepository;
         this.categoryRepository = categoryRepository;
         this.userRepository = userRepository;
         this.productImageRepository = productImageRepository;
         this.auditService = auditService;
         this.flashDealRepository = flashDealRepository;
+        this.productMapper = productMapper;
     }
 
+    @Transactional(readOnly = true)
     public Page<ProductDto> searchProducts(
             String keyword,
             Long categoryId,
@@ -103,9 +126,17 @@ public class ProductService {
                 pageable
         );
 
-        return productPage.map(this::toDto);
+        // Batch-fetch product images in one query to prevent N+1 lazy loads while preserving SQL pagination
+        List<Long> productIds = productPage.getContent().stream().map(Product::getId).toList();
+        Map<Long, List<ProductImage>> imagesByProductId = productIds.isEmpty()
+                ? Collections.emptyMap()
+                : productImageRepository.findByProductIdInOrderByDisplayOrderAsc(productIds).stream()
+                        .collect(Collectors.groupingBy(img -> img.getProduct().getId()));
+
+        return productPage.map(p -> productMapper.toDto(p, imagesByProductId.getOrDefault(p.getId(), Collections.emptyList())));
     }
 
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "#id")
     public ProductDto getProductById(Long id) {
         Product product = productRepository.findById(id)
@@ -113,6 +144,7 @@ public class ProductService {
         return toDto(product);
     }
 
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'featured'", unless = "#result == null || #result.isEmpty()")
     public List<ProductDto> getFeaturedProducts() {
         return productRepository.findByFeaturedTrue().stream()
@@ -120,6 +152,7 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'deals'", unless = "#result == null || #result.isEmpty()")
     public List<ProductDto> getDealsOfTheDay() {
         return productRepository.findByDealOfTheDayTrue().stream()
@@ -127,6 +160,7 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     @Cacheable(value = "products", key = "'topOffers'", unless = "#result == null || #result.isEmpty()")
     public List<ProductDto> getTopOffers() {
         return productRepository.findByTopOfferTrue().stream()
@@ -134,12 +168,14 @@ public class ProductService {
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<ProductDto> getProductsBySeller(Long sellerId) {
         return productRepository.findBySellerIdOrderByCreatedAtDesc(sellerId).stream()
                 .map(this::toDto)
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public List<String> getBrandsByCategory(Long categoryId) {
         return productRepository.findDistinctBrandsByCategory(categoryId);
     }
@@ -207,7 +243,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
         if (!isAdmin && !product.getSeller().getId().equals(sellerId)) {
-            throw new BadRequestException("You do not have permission to edit this product");
+            throw new AccessDeniedException("You do not have permission to edit this product");
         }
 
         Category category = categoryRepository.findById(req.getCategoryId())
@@ -259,7 +295,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found"));
 
         if (!isAdmin && !product.getSeller().getId().equals(sellerId)) {
-            throw new BadRequestException("You do not have permission to delete this product");
+            throw new AccessDeniedException("You do not have permission to delete this product");
         }
 
         // Clean up any associated flash deals to avoid foreign key integrity violations
@@ -279,7 +315,7 @@ public class ProductService {
                 .orElseThrow(() -> new ResourceNotFoundException("Product not found: " + productId));
 
         if (!isAdmin && (product.getSeller() == null || !product.getSeller().getId().equals(sellerId))) {
-            throw new BadRequestException("You do not have permission to update stock for this product");
+            throw new AccessDeniedException("You do not have permission to update stock for this product");
         }
 
         int oldStock = product.getStock();
@@ -316,52 +352,6 @@ public class ProductService {
     }
 
     public ProductDto toDto(Product p) {
-        ProductDto dto = new ProductDto();
-        dto.setId(p.getId());
-        dto.setTitle(p.getTitle());
-        dto.setDescription(p.getDescription());
-        dto.setBrand(p.getBrand());
-        dto.setPrice(p.getPrice());
-        dto.setOriginalPrice(p.getOriginalPrice());
-        dto.setDiscountPercentage(p.getDiscountPercentage());
-        dto.setSku(p.getSku());
-        dto.setStock(p.getStock());
-        dto.setInStock(p.getStock() > 0);
-        dto.setRating(p.getRating());
-        dto.setRatingCount(p.getRatingCount());
-        dto.setReviewCount(p.getReviewCount());
-
-        if (p.getCategory() != null) {
-            dto.setCategoryId(p.getCategory().getId());
-            dto.setCategoryName(p.getCategory().getName());
-            dto.setCategorySlug(p.getCategory().getSlug());
-        }
-
-        if (p.getSeller() != null) {
-            dto.setSellerId(p.getSeller().getId());
-            dto.setSellerName(p.getSeller().getStoreName() != null ? p.getSeller().getStoreName() : p.getSeller().getName());
-        }
-
-        List<String> urls = new ArrayList<>();
-        String primary = null;
-        if (p.getImages() != null && !p.getImages().isEmpty()) {
-            for (ProductImage img : p.getImages()) {
-                urls.add(img.getImageUrl());
-                if (img.isPrimary() || primary == null) {
-                    primary = img.getImageUrl();
-                }
-            }
-        }
-        dto.setImageUrls(urls);
-        dto.setPrimaryImage(primary != null
-                ? primary
-                : "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=600&q=80");
-
-        dto.setSpecifications(p.getSpecifications());
-        dto.setFeatured(p.isFeatured());
-        dto.setDealOfTheDay(p.isDealOfTheDay());
-        dto.setTopOffer(p.isTopOffer());
-
-        return dto;
+        return productMapper.toDto(p);
     }
 }

@@ -1,26 +1,38 @@
 package com.shopkart.controller;
 
 import com.shopkart.common.ApiResponse;
-import com.shopkart.dto.*;
-import com.shopkart.entity.Product;
+import com.shopkart.dto.AuditLogDto;
+import com.shopkart.dto.DashboardStatsDto;
+import com.shopkart.dto.ProductDto;
+import com.shopkart.dto.SalesReportDTO;
+import com.shopkart.dto.UpdateProductFlagsRequest;
+import com.shopkart.dto.UpdateRoleRequest;
+import com.shopkart.dto.UpdateStockRequest;
+import com.shopkart.dto.UserProfileDto;
 import com.shopkart.model.Role;
 import com.shopkart.security.UserPrincipal;
+import com.shopkart.service.AnalyticsService;
 import com.shopkart.service.AuditService;
 import com.shopkart.service.DashboardService;
 import com.shopkart.service.InventoryService;
 import com.shopkart.service.ProductService;
 import com.shopkart.service.UserService;
-import com.shopkart.repository.jdbc.SalesAnalyticsJdbcDao;
 import jakarta.validation.Valid;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.stream.Collectors;
 
 /**
  * REST controller providing administrative management endpoints.
@@ -40,7 +52,7 @@ public class AdminController {
     private final AuditService auditService;
     private final InventoryService inventoryService;
     private final ProductService productService;
-    private final SalesAnalyticsJdbcDao salesAnalyticsJdbcDao;
+    private final AnalyticsService analyticsService;
 
     public AdminController(
             DashboardService dashboardService,
@@ -48,13 +60,13 @@ public class AdminController {
             AuditService auditService,
             InventoryService inventoryService,
             ProductService productService,
-            SalesAnalyticsJdbcDao salesAnalyticsJdbcDao) {
+            AnalyticsService analyticsService) {
         this.dashboardService = dashboardService;
         this.userService = userService;
         this.auditService = auditService;
         this.inventoryService = inventoryService;
         this.productService = productService;
-        this.salesAnalyticsJdbcDao = salesAnalyticsJdbcDao;
+        this.analyticsService = analyticsService;
     }
 
     /**
@@ -75,7 +87,7 @@ public class AdminController {
     @GetMapping("/reports/jdbc-sales-summary")
     public ResponseEntity<ApiResponse<SalesReportDTO>> getJdbcSalesSummary(
             @RequestParam(required = false, defaultValue = "5") int topLimit) {
-        SalesReportDTO report = salesAnalyticsJdbcDao.generateSalesReport(topLimit);
+        SalesReportDTO report = analyticsService.generateSalesReport(topLimit);
         return ResponseEntity.ok(ApiResponse.success(report, "JDBC Sales analytics generated successfully"));
     }
 
@@ -139,10 +151,7 @@ public class AdminController {
      */
     @GetMapping("/audit-logs")
     public ResponseEntity<ApiResponse<List<AuditLogDto>>> getAuditLogs() {
-        List<AuditLogDto> dtos = auditService.getRecentLogs().stream()
-                .map(AuditLogDto::fromEntity)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(ApiResponse.ok(dtos));
+        return ResponseEntity.ok(ApiResponse.ok(auditService.getRecentLogs()));
     }
 
     /**
@@ -153,10 +162,7 @@ public class AdminController {
      */
     @GetMapping("/inventory/low-stock")
     public ResponseEntity<ApiResponse<List<ProductDto>>> getLowStockProducts(@RequestParam(defaultValue = "10") int threshold) {
-        List<ProductDto> dtos = inventoryService.getLowStockProducts(threshold).stream()
-                .map(productService::toDto)
-                .collect(Collectors.toList());
-        return ResponseEntity.ok(ApiResponse.ok(dtos));
+        return ResponseEntity.ok(ApiResponse.ok(inventoryService.getLowStockProducts(threshold)));
     }
 
     /**
@@ -172,9 +178,8 @@ public class AdminController {
             @PathVariable Long productId,
             @Valid @RequestBody UpdateStockRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        int newStock = request.getStock();
-        Product updated = inventoryService.updateStockManually(productId, newStock, principal.getEmail());
-        return ResponseEntity.ok(ApiResponse.ok("Stock updated successfully", productService.toDto(updated)));
+        ProductDto updated = inventoryService.updateStockManually(productId, request.getStock(), principal.getEmail());
+        return ResponseEntity.ok(ApiResponse.ok("Stock updated successfully", updated));
     }
 
     /**
@@ -219,7 +224,7 @@ public class AdminController {
     @PutMapping("/catalog/{productId}/flags")
     public ResponseEntity<ApiResponse<ProductDto>> updateProductFlags(
             @PathVariable Long productId,
-            @RequestBody UpdateProductFlagsRequest request,
+            @Valid @RequestBody(required = false) UpdateProductFlagsRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
         Boolean featured = request != null ? request.getFeatured() : null;
         Boolean dealOfTheDay = request != null ? request.getDealOfTheDay() : null;

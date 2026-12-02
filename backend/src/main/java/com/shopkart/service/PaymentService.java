@@ -26,8 +26,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -39,6 +41,7 @@ import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
@@ -166,7 +169,7 @@ public class PaymentService {
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found"));
 
         if (!order.getBuyer().getId().equals(userId)) {
-            throw new BadRequestException("Unauthorized access to order");
+            throw new AccessDeniedException("Unauthorized access to order");
         }
 
         if (order.getOrderStatus() == OrderStatus.CANCELLED) {
@@ -209,8 +212,8 @@ public class PaymentService {
                     gatewayOrderId = rzpOrder.get("id");
                 }
             } catch (Exception ex) {
-                log.error("Razorpay API order creation failed: {}", ex.getMessage());
-                throw new BadRequestException("Payment gateway order creation failed: " + ex.getMessage());
+                log.error("Razorpay API order creation failed: {}", ex.getMessage(), ex);
+                throw new BadRequestException("Payment gateway order creation failed. Please try again later.");
             }
             if (gatewayOrderId == null || gatewayOrderId.isBlank()) {
                 throw new BadRequestException("Payment gateway did not return a gateway order ID");
@@ -334,7 +337,7 @@ public class PaymentService {
         }
 
         if (!order.getBuyer().getId().equals(userId)) {
-            throw new BadRequestException("Unauthorized access to order");
+            throw new AccessDeniedException("Unauthorized access to order");
         }
 
         if (order.getOrderStatus() == OrderStatus.CANCELLED) {
@@ -528,29 +531,68 @@ public class PaymentService {
     /**
      * Verifies the webhook signature BEFORE parsing the payload.
      * Rejects unverified or forged webhooks immediately without mutating any order state.
-     * Enforces event-level idempotency via WebhookEvent ledger to prevent replay attacks.
+     * Enforces event-level idempotency via WebhookEvent ledger (including concurrent replay races)
+     * and validates capture amount, currency, and gateway order binding.
      *
      * @param payload   raw JSON webhook payload
      * @param signature webhook HMAC signature
      * @return {@code true} if signature is valid and event was handled; {@code false} on signature mismatch
      */
-    @Transactional
     public boolean processWebhook(String payload, String signature) {
         if (!verifyWebhookSignature(payload, signature)) {
             log.warn("Rejected webhook due to invalid or missing signature");
             return false;
         }
 
+        final JSONObject json;
+        final String event;
+        final String eventId;
         try {
-            JSONObject json = new JSONObject(payload);
-            String event = json.optString("event", "");
-            String eventId = json.optString("id", "");
-            if (eventId.isBlank()) {
-                // Fallback to deterministic hash of payload if event ID header/field is missing
-                eventId = "WH_HASH_" + Integer.toHexString((payload + "_" + signature).hashCode());
+            json = new JSONObject(payload);
+            event = json.optString("event", "");
+            String rawId = json.optString("id", "");
+            if (rawId.isBlank()) {
+                // Fallback to cryptographic SHA-256 digest of payload + signature if event ID field is missing
+                eventId = "WH_HASH_" + calculateSha256Hex(payload + "_" + signature);
+            } else {
+                eventId = rawId;
             }
+        } catch (Exception e) {
+            log.error("Failed to process verified webhook payload: {}", e.getMessage(), e);
+            throw new RuntimeException("Webhook processing error: " + e.getMessage(), e);
+        }
 
-            // Deduplication check: if event was already processed, ignore safely
+        // Deduplication check: if event was already processed, ignore safely
+        if (webhookEventRepository != null && webhookEventRepository.existsByEventId(eventId)) {
+            log.info("Duplicate webhook event ignored (idempotent): eventId={}", eventId);
+            return true;
+        }
+
+        if (!TransactionSynchronizationManager.isActualTransactionActive() && transactionManager != null) {
+            try {
+                TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+                return Boolean.TRUE.equals(txTemplate.execute(status ->
+                        executeProcessWebhook(json, event, eventId, payload, signature, false)));
+            } catch (DataIntegrityViolationException ex) {
+                if (webhookEventRepository != null && awaitExistingWebhookEvent(eventId)) {
+                    log.info("Concurrent duplicate webhook event resolved idempotently: eventId={}", eventId);
+                    return true;
+                }
+                throw ex;
+            }
+        }
+
+        return executeProcessWebhook(json, event, eventId, payload, signature, true);
+    }
+
+    private boolean executeProcessWebhook(
+            JSONObject json,
+            String event,
+            String eventId,
+            String payload,
+            String signature,
+            boolean isolateWebhookInsert) {
+        try {
             if (webhookEventRepository != null && webhookEventRepository.existsByEventId(eventId)) {
                 log.info("Duplicate webhook event ignored (idempotent): eventId={}", eventId);
                 return true;
@@ -562,25 +604,59 @@ public class PaymentService {
                 JSONObject payloadObj = json.optJSONObject("payload");
                 if (payloadObj != null) {
                     JSONObject payment = payloadObj.optJSONObject("payment");
-                    JSONObject entity = payment != null ? payment.optJSONObject("entity") : null;
+                    JSONObject paymentEntity = payment != null ? payment.optJSONObject("entity") : null;
+                    JSONObject orderObj = "order.paid".equals(event) ? payloadObj.optJSONObject("order") : null;
+                    JSONObject orderEntity = orderObj != null ? orderObj.optJSONObject("entity") : null;
+                    JSONObject entity = paymentEntity != null ? paymentEntity : orderEntity;
+
                     if (entity != null) {
-                        JSONObject notes = entity.optJSONObject("notes");
-                        if (notes != null && notes.has("orderId")) {
-                            Long orderId = Long.parseLong(String.valueOf(notes.get("orderId")).trim());
+                        String paymentGatewayOrderId = (paymentEntity != null
+                                && paymentEntity.has("order_id") && !paymentEntity.isNull("order_id"))
+                                ? paymentEntity.optString("order_id", "").trim()
+                                : null;
+                        String orderEntityId = (orderEntity != null
+                                && orderEntity.has("id") && !orderEntity.isNull("id"))
+                                ? orderEntity.optString("id", "").trim()
+                                : null;
+
+                        if (paymentGatewayOrderId != null && !paymentGatewayOrderId.isBlank()
+                                && orderEntityId != null && !orderEntityId.isBlank()
+                                && !paymentGatewayOrderId.equals(orderEntityId)) {
+                            throw new BadRequestException("Webhook payment order_id does not match order entity id");
+                        }
+
+                        String webhookGatewayOrderId = (paymentGatewayOrderId != null && !paymentGatewayOrderId.isBlank())
+                                ? paymentGatewayOrderId
+                                : orderEntityId;
+
+                        Long orderId = resolveWebhookOrderId(paymentEntity, orderEntity, webhookGatewayOrderId);
+                        if (orderId != null) {
                             Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
+                            if (webhookEventRepository != null && webhookEventRepository.existsByEventId(eventId)) {
+                                log.info("Duplicate webhook event ignored under lock (idempotent): eventId={}", eventId);
+                                return true;
+                            }
                             if (order != null
                                     && order.getOrderStatus() != OrderStatus.CANCELLED
                                     && order.getPaymentStatus() != PaymentStatus.PAID
                                     && order.getPaymentStatus() != PaymentStatus.REFUNDED) {
-                                String paymentId = entity.optString("id", "WEBHOOK_" + System.currentTimeMillis());
+
+                                validateWebhookAmountAndCurrency(entity, order);
+
+                                List<PaymentTransaction> orderTxns =
+                                        paymentTransactionRepository.findByOrderId(order.getId());
+                                validateWebhookGatewayOrderBinding(webhookGatewayOrderId, order, orderTxns);
+
+                                String paymentId = resolveWebhookPaymentId(paymentEntity, orderEntity);
                                 order.setPaymentStatus(PaymentStatus.PAID);
                                 order.setOrderStatus(OrderStatus.CONFIRMED);
                                 order.setPaymentTransactionId(paymentId);
                                 order.setUpdatedAt(LocalDateTime.now());
                                 orderRepository.save(order);
 
-                                List<PaymentTransaction> pendingTxns =
-                                        paymentTransactionRepository.findByOrderIdAndStatus(order.getId(), PaymentStatus.PENDING);
+                                List<PaymentTransaction> pendingTxns = orderTxns.stream()
+                                        .filter(pt -> pt.getStatus() == PaymentStatus.PENDING)
+                                        .toList();
                                 for (PaymentTransaction pt : pendingTxns) {
                                     pt.setStatus(PaymentStatus.PAID);
                                     pt.setGatewayPaymentId(paymentId);
@@ -620,22 +696,33 @@ public class PaymentService {
                     JSONObject payment = payloadObj.optJSONObject("payment");
                     JSONObject entity = payment != null ? payment.optJSONObject("entity") : null;
                     if (entity != null) {
-                        JSONObject notes = entity.optJSONObject("notes");
-                        if (notes != null && notes.has("orderId")) {
-                            Long orderId = Long.parseLong(String.valueOf(notes.get("orderId")).trim());
+                        String failedGatewayOrderId = (entity.has("order_id") && !entity.isNull("order_id"))
+                                ? entity.optString("order_id", "").trim()
+                                : null;
+                        Long orderId = resolveWebhookOrderId(entity, null, failedGatewayOrderId);
+                        if (orderId != null) {
                             Order order = orderRepository.findByIdForUpdate(orderId).orElse(null);
-                            if (order != null) {
+                            if (webhookEventRepository != null && webhookEventRepository.existsByEventId(eventId)) {
+                                log.info("Duplicate webhook failure event ignored under lock: eventId={}", eventId);
+                                return true;
+                            }
+                            if (order != null
+                                    && order.getOrderStatus() != OrderStatus.CANCELLED
+                                    && order.getPaymentStatus() != PaymentStatus.PAID
+                                    && order.getPaymentStatus() != PaymentStatus.REFUNDED) {
                                 handlePaymentFailure(order, "Payment failed via gateway webhook");
+                            } else if (order != null) {
+                                log.info("Ignoring late payment.failed webhook for order {} in status {}/{}",
+                                        order.getOrderNumber(), order.getOrderStatus(), order.getPaymentStatus());
                             }
                         }
                     }
                 }
             }
 
-            // Record processed webhook event for idempotency ledger
-            if (webhookEventRepository != null) {
-                webhookEventRepository.save(new WebhookEvent(eventId, event, payload));
-            }
+            persistWebhookEvent(eventId, event, payload, isolateWebhookInsert);
+        } catch (BadRequestException | DataIntegrityViolationException e) {
+            throw e;
         } catch (Exception e) {
             log.error("Failed to process verified webhook payload: {}", e.getMessage(), e);
             throw new RuntimeException("Webhook processing error: " + e.getMessage(), e);
@@ -643,22 +730,174 @@ public class PaymentService {
         return true;
     }
 
+    private Long resolveWebhookOrderId(JSONObject paymentEntity, JSONObject orderEntity, String webhookGatewayOrderId) {
+        JSONObject paymentNotes = paymentEntity != null ? paymentEntity.optJSONObject("notes") : null;
+        if (paymentNotes != null && paymentNotes.has("orderId") && !paymentNotes.isNull("orderId")) {
+            return Long.parseLong(String.valueOf(paymentNotes.get("orderId")).trim());
+        }
+        JSONObject orderNotes = orderEntity != null ? orderEntity.optJSONObject("notes") : null;
+        if (orderNotes != null && orderNotes.has("orderId") && !orderNotes.isNull("orderId")) {
+            return Long.parseLong(String.valueOf(orderNotes.get("orderId")).trim());
+        }
+        if (webhookGatewayOrderId != null && !webhookGatewayOrderId.isBlank()) {
+            return paymentTransactionRepository
+                    .findTopByGatewayOrderIdOrderByCreatedAtDescIdDesc(webhookGatewayOrderId)
+                    .map(PaymentTransaction::getOrderId)
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    private void validateWebhookAmountAndCurrency(JSONObject entity, Order order) {
+        if (!entity.has("amount") || entity.isNull("amount")) {
+            log.warn("Rejected webhook missing required amount for order {}", order.getOrderNumber());
+            throw new BadRequestException("Webhook payment amount is required for order " + order.getOrderNumber());
+        }
+        long webhookAmountPaise = entity.optLong("amount", -1L);
+        long expectedAmountPaise = order.getFinalAmount()
+                .multiply(new BigDecimal(100))
+                .setScale(0, RoundingMode.HALF_UP)
+                .longValue();
+        if (webhookAmountPaise <= 0 || webhookAmountPaise != expectedAmountPaise) {
+            log.warn("Rejected webhook due to amount mismatch for order {}: expected {} paise, got {} paise",
+                    order.getOrderNumber(), expectedAmountPaise, webhookAmountPaise);
+            throw new BadRequestException("Webhook payment amount mismatch for order " + order.getOrderNumber());
+        }
+
+        String currency = entity.optString("currency", "INR").trim().toUpperCase(Locale.ROOT);
+        if (!"INR".equals(currency)) {
+            log.warn("Rejected webhook due to currency mismatch for order {}: got {}", order.getOrderNumber(), currency);
+            throw new BadRequestException("Webhook payment currency mismatch for order " + order.getOrderNumber());
+        }
+    }
+
+    private void validateWebhookGatewayOrderBinding(
+            String webhookGatewayOrderId,
+            Order order,
+            List<PaymentTransaction> orderTxns) {
+        String expectedCurrency = orderTxns.stream()
+                .map(PaymentTransaction::getCurrency)
+                .filter(c -> c != null && !c.isBlank())
+                .findFirst()
+                .orElse("INR");
+        if (!"INR".equalsIgnoreCase(expectedCurrency)) {
+            throw new BadRequestException("Unsupported transaction currency for order " + order.getOrderNumber());
+        }
+
+        if (webhookGatewayOrderId == null || webhookGatewayOrderId.isBlank()) {
+            return;
+        }
+        List<String> expectedGatewayOrderIds = orderTxns.stream()
+                .map(PaymentTransaction::getGatewayOrderId)
+                .filter(id -> id != null && !id.isBlank())
+                .toList();
+        if (!expectedGatewayOrderIds.isEmpty() && !expectedGatewayOrderIds.contains(webhookGatewayOrderId)) {
+            log.warn("Rejected webhook due to gateway order_id mismatch for order {}: got {}",
+                    order.getOrderNumber(), webhookGatewayOrderId);
+            throw new BadRequestException("Webhook gateway order_id mismatch for order " + order.getOrderNumber());
+        }
+        if (paymentTransactionRepository.existsByGatewayOrderIdAndOrderIdNot(webhookGatewayOrderId, order.getId())) {
+            log.warn("Rejected webhook due to cross-order gateway order_id {} targeting order {}",
+                    webhookGatewayOrderId, order.getOrderNumber());
+            throw new BadRequestException("Webhook gateway order_id belongs to a different order");
+        }
+    }
+
+    private static String resolveWebhookPaymentId(JSONObject paymentEntity, JSONObject orderEntity) {
+        if (paymentEntity != null && paymentEntity.has("id") && !paymentEntity.isNull("id")) {
+            String id = paymentEntity.optString("id", "").trim();
+            if (!id.isBlank()) {
+                return id;
+            }
+        }
+        if (orderEntity != null && orderEntity.has("id") && !orderEntity.isNull("id")) {
+            String orderId = orderEntity.optString("id", "").trim();
+            if (!orderId.isBlank()) {
+                return "WEBHOOK_" + orderId;
+            }
+        }
+        return "WEBHOOK_" + System.currentTimeMillis();
+    }
+
+    private void persistWebhookEvent(String eventId, String event, String payload, boolean isolateWebhookInsert) {
+        if (webhookEventRepository == null) {
+            return;
+        }
+        if (!isolateWebhookInsert || transactionManager == null) {
+            webhookEventRepository.saveAndFlush(new WebhookEvent(eventId, event, payload));
+            return;
+        }
+        try {
+            TransactionTemplate requiresNew = new TransactionTemplate(transactionManager);
+            requiresNew.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+            requiresNew.executeWithoutResult(status ->
+                    webhookEventRepository.saveAndFlush(new WebhookEvent(eventId, event, payload)));
+        } catch (DataIntegrityViolationException ex) {
+            if (awaitExistingWebhookEvent(eventId)) {
+                log.info("Concurrent duplicate webhook event resolved in isolated insert: eventId={}", eventId);
+                return;
+            }
+            throw ex;
+        }
+    }
+
+    private boolean awaitExistingWebhookEvent(String eventId) {
+        if (webhookEventRepository == null) {
+            return false;
+        }
+        for (int attempt = 0; attempt < 5; attempt++) {
+            if (webhookEventRepository.existsByEventId(eventId)) {
+                return true;
+            }
+            try {
+                Thread.sleep(25);
+            } catch (InterruptedException ie) {
+                Thread.currentThread().interrupt();
+                break;
+            }
+        }
+        return webhookEventRepository.existsByEventId(eventId);
+    }
+
+    private String calculateSha256Hex(String data) throws Exception {
+        MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        byte[] hash = digest.digest(data.getBytes(StandardCharsets.UTF_8));
+        StringBuilder hex = new StringBuilder(hash.length * 2);
+        for (byte b : hash) {
+            String h = Integer.toHexString(0xff & b);
+            if (h.length() == 1) {
+                hex.append('0');
+            }
+            hex.append(h);
+        }
+        return hex.toString();
+    }
+
     /**
-     * Handles payment failure by cancelling order, restoring inventory stock, marking transactions failed,
-     * and writing an order tracking entry.
+     * Handles payment failure by cancelling an unpaid order, restoring inventory stock in deterministic
+     * product-ID order, marking pending transactions failed, and writing an order tracking entry.
+     * Already-{@code PAID}, {@code REFUNDED}, or {@code CANCELLED} orders are never downgraded.
+     *
+     * @param order target order entity
+     * @param reason human-readable failure reason
      */
     @Transactional
     public void handlePaymentFailure(Order order, String reason) {
-        if (order == null || order.getOrderStatus() == OrderStatus.CANCELLED) {
+        if (order == null
+                || order.getOrderStatus() == OrderStatus.CANCELLED
+                || order.getPaymentStatus() == PaymentStatus.PAID
+                || order.getPaymentStatus() == PaymentStatus.REFUNDED) {
             return;
         }
 
-        // Restore inventory if stock was deducted and order was not paid
-        if (order.getPaymentStatus() != PaymentStatus.PAID && inventoryService != null) {
-            for (OrderItem item : order.getItems()) {
-                if (item.getProduct() != null) {
-                    inventoryService.restoreStock(item.getProduct().getId(), item.getQuantity());
-                }
+        // Sort items by productId ASC so concurrent stock restorations never invert row-lock order
+        if (inventoryService != null && order.getItems() != null) {
+            List<OrderItem> sortedItems = order.getItems().stream()
+                    .filter(item -> item.getProduct() != null && item.getProduct().getId() != null)
+                    .sorted(Comparator.comparing(item -> item.getProduct().getId()))
+                    .toList();
+            for (OrderItem item : sortedItems) {
+                inventoryService.restoreStock(item.getProduct().getId(), item.getQuantity());
             }
         }
 

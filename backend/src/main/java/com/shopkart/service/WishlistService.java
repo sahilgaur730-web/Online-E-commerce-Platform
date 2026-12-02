@@ -14,6 +14,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Business service managing authenticated user product wishlists and toggle operations.
+ */
 @Service
 public class WishlistService {
 
@@ -29,12 +32,14 @@ public class WishlistService {
         this.productService = productService;
     }
 
+    @Transactional(readOnly = true)
     public List<ProductDto> getUserWishlist(Long userId) {
         return wishlistRepository.findByUserIdOrderByCreatedAtDesc(userId).stream()
                 .map(w -> productService.toDto(w.getProduct()))
                 .collect(Collectors.toList());
     }
 
+    @Transactional(readOnly = true)
     public boolean isInWishlist(Long userId, Long productId) {
         return wishlistRepository.existsByUserIdAndProductId(userId, productId);
     }

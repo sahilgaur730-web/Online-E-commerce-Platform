@@ -9,4 +9,6 @@ import java.util.List;
 @Repository
 public interface OrderTrackingRepository extends JpaRepository<OrderTracking, Long> {
     List<OrderTracking> findByOrderIdOrderByTimestampAsc(Long orderId);
+
+    List<OrderTracking> findByOrderIdInOrderByTimestampAsc(List<Long> orderIds);
 }

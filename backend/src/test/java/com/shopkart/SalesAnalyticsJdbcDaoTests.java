@@ -1,9 +1,18 @@
 package com.shopkart;
 
 import com.shopkart.dto.SalesReportDTO;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.Order;
+import com.shopkart.entity.OrderItem;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
+import com.shopkart.model.OrderStatus;
+import com.shopkart.model.PaymentStatus;
+import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.OrderItemRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.repository.jdbc.SalesAnalyticsJdbcDao;
 import com.shopkart.security.JwtUtils;
 import com.shopkart.security.UserPrincipal;
@@ -21,7 +30,10 @@ import java.math.BigDecimal;
 import java.sql.Connection;
 import java.sql.SQLException;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;

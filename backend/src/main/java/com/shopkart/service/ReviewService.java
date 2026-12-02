@@ -17,6 +17,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Business service managing product reviews, verified-purchase checks, duplicate/self-review guards,
+ * and aggregate product rating recalculations.
+ */
 @Service
 public class ReviewService {
 
@@ -36,6 +40,7 @@ public class ReviewService {
         this.orderItemRepository = orderItemRepository;
     }
 
+    @Transactional(readOnly = true)
     public List<ReviewDto> getProductReviews(Long productId) {
         return reviewRepository.findByProductIdOrderByCreatedAtDesc(productId).stream()
                 .map(this::toDto)

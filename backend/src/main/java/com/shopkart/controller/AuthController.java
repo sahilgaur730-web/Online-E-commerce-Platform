@@ -10,7 +10,12 @@ import com.shopkart.service.AuthService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 /**
  * REST controller handling user authentication and profile management.
@@ -79,7 +84,7 @@ public class AuthController {
     @PutMapping("/profile")
     public ResponseEntity<ApiResponse<UserProfileDto>> updateProfile(
             @AuthenticationPrincipal UserPrincipal principal,
-            @RequestBody UserProfileDto dto) {
+            @Valid @RequestBody UserProfileDto dto) {
         if (principal == null) {
             return ResponseEntity.status(401).body(ApiResponse.error("Not authenticated"));
         }

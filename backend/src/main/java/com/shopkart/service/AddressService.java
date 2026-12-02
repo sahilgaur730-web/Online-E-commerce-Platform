@@ -6,12 +6,17 @@ import com.shopkart.entity.Address;
 import com.shopkart.entity.User;
 import com.shopkart.repository.AddressRepository;
 import com.shopkart.repository.UserRepository;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
+/**
+ * Business service managing customer shipping addresses, default-address switching,
+ * and per-user ownership enforcement (BOLA protection).
+ */
 @Service
 public class AddressService {
 
@@ -23,6 +28,7 @@ public class AddressService {
         this.userRepository = userRepository;
     }
 
+    @Transactional(readOnly = true)
     public List<AddressDto> getAddressesByUser(Long userId) {
         return addressRepository.findByUserIdOrderByIsDefaultDescCreatedAtDesc(userId).stream()
                 .map(this::toDto)
@@ -63,8 +69,11 @@ public class AddressService {
 
     @Transactional
     public AddressDto updateAddress(Long userId, Long addressId, AddressDto dto) {
-        Address address = addressRepository.findByIdAndUserId(addressId, userId)
+        Address address = addressRepository.findById(addressId)
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found"));
+        if (!address.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Unauthorized access to address");
+        }
 
         address.setFullName(dto.getFullName());
         address.setPhone(dto.getPhone());
@@ -90,8 +99,11 @@ public class AddressService {
 
     @Transactional
     public void deleteAddress(Long userId, Long addressId) {
-        Address address = addressRepository.findByIdAndUserId(addressId, userId)
+        Address address = addressRepository.findById(addressId)
                 .orElseThrow(() -> new ResourceNotFoundException("Address not found"));
+        if (!address.getUser().getId().equals(userId)) {
+            throw new AccessDeniedException("Unauthorized access to address");
+        }
         addressRepository.delete(address);
     }
 

@@ -33,17 +33,18 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
   };
 
   return (
-    <div
-      onClick={() => onSelectProduct(product.id)}
-      className="bg-white rounded-xl p-3.5 border border-slate-200/80 hover:border-sk-navy/80 hover:shadow-xl transition-all duration-300 cursor-pointer flex flex-col justify-between group relative overflow-hidden tap-highlight-none hover:-translate-y-0.5"
+    <article
+      className="bg-white rounded-xl p-3.5 border border-slate-200/80 hover:border-sk-navy/80 hover:shadow-xl transition-all duration-300 flex flex-col justify-between group relative overflow-hidden tap-highlight-none hover:-translate-y-0.5"
     >
       {/* Wishlist Heart Button */}
       <button
+        type="button"
         onClick={handleWishlistClick}
-        className={`absolute top-3 right-3 p-2 rounded-full z-10 transition-all duration-200 backdrop-blur-md shadow-xs ${
+        aria-label={isWishlisted ? `Remove ${product.title} from wishlist` : `Add ${product.title} to wishlist`}
+        className={`absolute top-3 right-3 p-2 rounded-full z-10 transition-all duration-200 backdrop-blur-md shadow-xs cursor-pointer ${
           isWishlisted
-            ? 'text-rose-500 bg-rose-50/90 scale-105'
-            : 'text-slate-400 hover:text-rose-500 hover:bg-white bg-white/80'
+            ? 'text-rose-600 bg-rose-50/90 scale-105'
+            : 'text-slate-600 hover:text-rose-600 hover:bg-white bg-white/80'
         }`}
         title={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
       >
@@ -52,7 +53,12 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
 
       <div>
         {/* Product Image: 1:1 aspect ratio with fallback */}
-        <div className="w-full aspect-square max-h-48 overflow-hidden rounded-lg flex items-center justify-center p-2 mb-2.5 bg-slate-50/60 group-hover:bg-blue-50/30 transition-colors duration-300">
+        <button
+          type="button"
+          onClick={() => onSelectProduct(product.id)}
+          aria-label={`View ${product.title}`}
+          className="w-full aspect-square max-h-48 overflow-hidden rounded-lg flex items-center justify-center p-2 mb-2.5 bg-slate-50/60 group-hover:bg-blue-50/30 transition-colors duration-300 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-sk-navy"
+        >
           <img
             src={product.primaryImage || DEFAULT_PRODUCT_IMAGE_URL}
             alt={product.title}
@@ -65,7 +71,7 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
             className="w-full h-full object-contain group-hover:scale-105 transition-transform duration-300 ease-out"
             loading="lazy"
           />
-        </div>
+        </button>
 
         {/* Brand */}
         <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider block">
@@ -73,8 +79,14 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
         </span>
 
         {/* Product Title */}
-        <h3 className="text-sm font-semibold text-slate-900 group-hover:text-sk-navy line-clamp-2 leading-snug mt-0.5 transition-colors">
-          {product.title}
+        <h3 className="text-sm font-semibold text-slate-900 group-hover:text-sk-navy leading-snug mt-0.5 transition-colors">
+          <button
+            type="button"
+            onClick={() => onSelectProduct(product.id)}
+            className="text-left line-clamp-2 w-full cursor-pointer hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sk-navy rounded-xs"
+          >
+            {product.title}
+          </button>
         </h3>
 
         {/* Rating and Reviews */}
@@ -98,7 +110,7 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
           </span>
           {product.originalPrice && product.originalPrice > product.price && (
             <>
-              <span className="text-xs text-slate-400 line-through">
+              <span className="text-xs text-sk-muted line-through">
                 ₹{product.originalPrice?.toLocaleString('en-IN')}
               </span>
               <span className="text-xs font-bold text-sk-orange">
@@ -140,6 +152,7 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
       {/* Action Footer: Add to Cart button */}
       <div className="mt-3.5 pt-2.5 border-t border-slate-100">
         <button
+          type="button"
           onClick={handleAddToCart}
           disabled={product.stock === 0 || (product.remainingStock !== undefined && product.remainingStock <= 0) || product.expired || loadingAdd}
           className={`w-full text-xs font-bold py-2 px-3 rounded-lg flex items-center justify-center gap-1.5 transition-all shadow-xs cursor-pointer active:scale-98 ${
@@ -167,6 +180,6 @@ export function ProductCard({ product, onSelectProduct, onWishlistToggle, isWish
           )}
         </button>
       </div>
-    </div>
+    </article>
   );
 }

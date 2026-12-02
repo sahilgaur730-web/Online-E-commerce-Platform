@@ -26,6 +26,7 @@ import { useAuth } from '../context/AuthContext';
 import { useToast } from '../context/ToastContext';
 import { FlyToCartProjectile } from '../components/FlyToCartProjectile';
 import { DEFAULT_PRODUCT_IMAGE_URL, handleImageError } from '../utils/imageFallback';
+import { restoreFocusIfConnected, trapFocusInContainer } from '../utils/focusTrap';
 
 export function ProductDetailPage({
   productId,
@@ -63,7 +64,14 @@ export function ProductDetailPage({
   const [alertMode, setAlertMode] = useState('PRICE_DROP'); // 'PRICE_DROP' | 'BACK_IN_STOCK'
   const [alertEmail, setAlertEmail] = useState('');
   const [alertTargetPrice, setAlertTargetPrice] = useState('');
+  const [alertError, setAlertError] = useState('');
   const [alertSubscribed, setAlertSubscribed] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const prevFocusRef = useRef(null);
+  const reviewTitleInputRef = useRef(null);
+  const alertEmailInputRef = useRef(null);
+  const reviewModalRef = useRef(null);
+  const alertModalRef = useRef(null);
 
   // Loupe Zoom State
   const [isHoveringImage, setIsHoveringImage] = useState(false);
@@ -84,6 +92,43 @@ export function ProductDetailPage({
   const { addToCart } = useCart();
   const { isAuthenticated, user } = useAuth();
   const toast = useToast();
+
+  // Modal Escape key & focus management
+  useEffect(() => {
+    const anyModalOpen = showReviewModal || showAlertModal;
+    if (anyModalOpen) {
+      prevFocusRef.current = document.activeElement;
+      const timer = setTimeout(() => {
+        if (showReviewModal) reviewTitleInputRef.current?.focus();
+        else if (showAlertModal) alertEmailInputRef.current?.focus();
+      }, 0);
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          setShowReviewModal(false);
+          setShowAlertModal(false);
+          setAlertSubscribed(false);
+          setAlertError('');
+          setReviewError('');
+        } else if (e.key === 'Tab') {
+          trapFocusInContainer(e, showReviewModal ? reviewModalRef.current : alertModalRef.current);
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+    restoreFocusIfConnected(prevFocusRef);
+  }, [showReviewModal, showAlertModal]);
+
+  const openAlertModal = (mode) => {
+    setAlertMode(mode);
+    setAlertEmail(user?.email || '');
+    setAlertSubscribed(false);
+    setAlertError('');
+    setShowAlertModal(true);
+  };
 
   // Delivery countdown interval
   useEffect(() => {
@@ -250,12 +295,17 @@ export function ProductDetailPage({
       toast.info('Please log in to submit a certified product review.');
       return;
     }
+    if (!reviewTitle.trim() || !reviewComment.trim()) {
+      setReviewError('Please enter both a review headline and detailed comment.');
+      return;
+    }
+    setReviewError('');
     try {
       setSubmittingReview(true);
       await api.addReview(product.id, {
         rating: reviewRating,
-        title: reviewTitle,
-        comment: reviewComment,
+        title: reviewTitle.trim(),
+        comment: reviewComment.trim(),
       });
       setShowReviewModal(false);
       toast.success('Thank you! Your review has been submitted.');
@@ -277,8 +327,8 @@ export function ProductDetailPage({
   if (loading || !product) {
     return (
       <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6 py-16 text-center">
-        <div className="inline-block w-8 h-8 border-4 border-[#0A3B74] border-t-transparent rounded-full animate-spin" />
-        <p className="text-xs text-gray-500 mt-3 font-semibold">
+        <div className="inline-block w-8 h-8 border-4 border-sk-navy border-t-transparent rounded-full animate-spin" />
+        <p className="text-xs text-sk-muted mt-3 font-semibold">
           Loading ShopKart product details...
         </p>
       </div>
@@ -321,7 +371,7 @@ export function ProductDetailPage({
   ];
 
   return (
-    <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6 py-4 space-y-4">
+    <div className="w-full max-w-[1280px] mx-auto px-3 md:px-6 py-4 pb-24 md:pb-6 space-y-4">
       {/* Physics Fly-to-Cart Projectile */}
       <FlyToCartProjectile
         projectile={projectile}
@@ -329,18 +379,18 @@ export function ProductDetailPage({
       />
 
       {/* Breadcrumb Navigation */}
-      <div className="flex items-center gap-1.5 text-xs text-gray-500">
-        <button onClick={onBack} className="hover:text-[#0A3B74] cursor-pointer">
+      <div className="flex flex-wrap items-center gap-1.5 text-xs text-sk-muted">
+        <button type="button" onClick={onBack} className="hover:text-sk-navy cursor-pointer">
           Home
         </button>
-        <ChevronRight className="w-3.5 h-3.5" />
+        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         <span className="capitalize">{product.categoryName || 'Catalog'}</span>
-        <ChevronRight className="w-3.5 h-3.5" />
+        <ChevronRight className="w-3.5 h-3.5 shrink-0" />
         <span className="text-gray-800 font-medium truncate max-w-xs">{product.title}</span>
       </div>
 
-      <div className="bg-white rounded-xs p-6 shadow-xs border border-gray-200">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-8">
+      <div className="bg-white rounded-xs p-4 sm:p-6 shadow-xs border border-gray-200">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 md:gap-8">
           {/* LEFT COLUMN: Gallery with Loupe Zoom & Action Buttons */}
           <div className="md:col-span-5 flex flex-col items-center">
             <div className="flex flex-col-reverse sm:flex-row gap-3 w-full">
@@ -349,11 +399,13 @@ export function ProductDetailPage({
                 <div className="flex sm:flex-col gap-2 overflow-x-auto sm:overflow-y-auto max-h-96">
                   {images.map((img, idx) => (
                     <button
+                      type="button"
                       key={idx}
                       onClick={() => setActiveImage(img)}
+                      aria-label={`View thumbnail ${idx + 1}`}
                       className={`w-14 h-14 p-1 rounded-xs border transition shrink-0 cursor-pointer ${
                         activeImage === img
-                          ? 'border-[#0A3B74] ring-1 ring-[#0A3B74]'
+                          ? 'border-sk-navy ring-1 ring-sk-navy'
                           : 'border-gray-200 hover:border-gray-400'
                       }`}
                     >
@@ -379,15 +431,17 @@ export function ProductDetailPage({
                 onMouseEnter={() => setIsHoveringImage(true)}
                 onMouseLeave={() => setIsHoveringImage(false)}
                 onMouseMove={handleMouseMove}
-                className="flex-1 h-80 sm:h-96 border border-gray-100 rounded-xs flex items-center justify-center p-4 relative group cursor-crosshair overflow-hidden select-none"
+                className="flex-1 h-72 sm:h-96 border border-gray-100 rounded-xs flex items-center justify-center p-4 relative group cursor-crosshair overflow-hidden select-none"
               >
                 {/* Wishlist Heart with Bounce Animation */}
                 <button
+                  type="button"
                   onClick={handleWishlistClick}
+                  aria-label={isWishlisted ? 'Remove from Wishlist' : 'Add to Wishlist'}
                   className={`absolute top-3 right-3 p-2 rounded-full transition shadow-xs z-10 cursor-pointer ${
                     isWishlisted
-                      ? 'text-red-500 bg-red-50 ring-1 ring-red-200'
-                      : 'text-gray-400 bg-white hover:text-red-500'
+                      ? 'text-red-600 bg-red-50 ring-1 ring-red-200'
+                      : 'text-sk-muted bg-white hover:text-red-600'
                   } ${heartBouncing ? 'animate-heart-bounce' : ''}`}
                   title="Wishlist"
                 >
@@ -434,28 +488,27 @@ export function ProductDetailPage({
                   <AlertTriangle className="w-4 h-4" />
                   <span>Currently Out of Stock</span>
                 </div>
-                <p className="text-[11px] text-gray-500">
+                <p className="text-[11px] text-sk-muted">
                   This item is currently unavailable from our fulfillment centers.
                 </p>
                 <button
-                  onClick={() => {
-                    setAlertMode('BACK_IN_STOCK');
-                    setShowAlertModal(true);
-                  }}
-                  className="w-full py-2.5 px-4 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs uppercase rounded-xs transition shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                  type="button"
+                  onClick={() => openAlertModal('BACK_IN_STOCK')}
+                  className="w-full py-2.5 px-4 bg-sk-navy hover:bg-sk-navy-dark text-white font-bold text-xs uppercase rounded-xs transition shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                 >
                   <BellRing className="w-3.5 h-3.5" />
                   <span>Notify Me When Back in Stock</span>
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-2 gap-3 w-full mt-6">
+              <div className="hidden md:grid grid-cols-2 gap-3 w-full mt-6">
                 <button
+                  type="button"
                   onClick={handleAddToCart}
                   className={`py-3.5 px-4 rounded-xs font-bold text-xs uppercase flex items-center justify-center gap-2 shadow-sm transition cursor-pointer active:scale-98 ${
                     added
-                      ? 'bg-[#388E3C] text-white'
-                      : 'bg-[#0A3B74] hover:bg-[#002F6C] text-white'
+                      ? 'bg-sk-green text-white'
+                      : 'bg-sk-navy hover:bg-sk-navy-dark text-white'
                   }`}
                 >
                   {added ? (
@@ -470,8 +523,9 @@ export function ProductDetailPage({
                 </button>
 
                 <button
+                  type="button"
                   onClick={handleBuyNow}
-                  className="py-3.5 px-4 rounded-xs font-bold text-xs uppercase flex items-center justify-center gap-2 shadow-sm transition cursor-pointer active:scale-98 bg-[#FF7A00] hover:bg-[#E66A00] text-white"
+                  className="py-3.5 px-4 rounded-xs font-bold text-xs uppercase flex items-center justify-center gap-2 shadow-sm transition cursor-pointer active:scale-98 bg-sk-orange hover:bg-sk-orange-hover text-white"
                 >
                   <Zap className="w-4 h-4 fill-current" /> Buy Now
                 </button>
@@ -480,9 +534,9 @@ export function ProductDetailPage({
           </div>
 
           {/* RIGHT COLUMN: Details, Variants, Triggers, Offers & Reviews */}
-          <div className="md:col-span-7 space-y-4">
+          <div className="md:col-span-7 min-w-0 space-y-4">
             <div>
-              <span className="text-xs font-bold text-gray-500 uppercase tracking-wider">
+              <span className="text-xs font-bold text-sk-muted uppercase tracking-wider">
                 {product.brand}
               </span>
               <h1 className="text-xl sm:text-2xl font-bold text-gray-900 mt-1 leading-snug">
@@ -491,39 +545,38 @@ export function ProductDetailPage({
             </div>
 
             {/* Rating pill & ShopKart Assured badge */}
-            <div className="flex items-center gap-3">
-              <div className="bg-[#388E3C] text-white text-xs font-bold px-2 py-0.5 rounded-xs flex items-center gap-1">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+              <div className="bg-sk-green text-white text-xs font-bold px-2 py-0.5 rounded-xs flex items-center gap-1">
                 <span>{product.rating ? product.rating.toFixed(1) : '4.2'}</span>
                 <Star className="w-3 h-3 fill-current" />
               </div>
-              <span className="text-xs text-gray-500 font-medium">
+              <span className="text-xs text-sk-muted font-medium">
                 {product.ratingCount || 120} Ratings & {product.reviewCount || 45} Reviews
               </span>
-              <div className="flex items-center gap-1 bg-blue-50 text-[#0A3B74] px-2 py-0.5 rounded-xs text-xs font-bold border border-blue-200">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#0A3B74]" />
+              <div className="flex items-center gap-1 bg-blue-50 text-sk-navy px-2 py-0.5 rounded-xs text-xs font-bold border border-blue-200">
+                <ShieldCheck className="w-3.5 h-3.5 text-sk-navy" />
                 <span>ShopKart Assured</span>
               </div>
             </div>
 
             {/* Dynamic Price Box */}
             <div className="pt-2 border-t border-gray-100">
-              <span className="text-xs text-[#388E3C] font-bold block mb-1">Special Price</span>
-              <div className="flex items-baseline gap-3">
+              <span className="text-xs text-sk-green font-bold block mb-1">Special Price</span>
+              <div className="flex flex-wrap items-baseline gap-3">
                 <span className="text-3xl font-extrabold text-gray-900">
                   ₹{currentPrice.toLocaleString('en-IN')}
                 </span>
                 {currentOriginalPrice && currentOriginalPrice > currentPrice && (
                   <>
-                    <span className="text-sm text-gray-500 line-through">
+                    <span className="text-sm text-sk-muted line-through">
                       ₹{currentOriginalPrice.toLocaleString('en-IN')}
                     </span>
-                    <span className="text-sm font-bold text-[#388E3C]">
+                    <span className="text-sm font-bold text-sk-green">
                       {product.discountPercentage}% off
                     </span>
                   </>
                 )}
               </div>
-              <span className="text-[11px] text-gray-500 block mt-1">+ ₹49 Secured Packaging Fee</span>
             </div>
 
             {/* Conversion Trigger: Scarcity Low Stock & Delivery Countdown */}
@@ -531,17 +584,17 @@ export function ProductDetailPage({
               {/* Dynamic Low Stock Alert */}
               {product.stock <= 5 && product.stock > 0 && (
                 <div className="bg-amber-50 border border-amber-300 rounded-xs p-2.5 flex items-center gap-2 text-xs font-bold text-amber-900">
-                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+                  <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0" />
                   <span>Hurry, only {product.stock} items left in stock!</span>
                 </div>
               )}
 
               {/* Real-Time Delivery Countdown Timer */}
-              <div className="bg-blue-50 border border-blue-200 rounded-xs p-2.5 flex items-center gap-2 text-xs font-semibold text-[#0A3B74]">
-                <Clock className="w-4 h-4 text-[#0A3B74] shrink-0" />
+              <div className="bg-blue-50 border border-blue-200 rounded-xs p-2.5 flex items-center gap-2 text-xs font-semibold text-sk-navy">
+                <Clock className="w-4 h-4 text-sk-navy shrink-0" />
                 <span>
                   Order within{' '}
-                  <span className="font-mono font-bold text-red-600">
+                  <span className="font-mono font-bold text-red-700">
                     {String(timeLeft.hours).padStart(2, '0')}h : {String(timeLeft.minutes).padStart(2, '0')}m : {String(timeLeft.seconds).padStart(2, '0')}s
                   </span>{' '}
                   for tomorrow delivery
@@ -554,16 +607,17 @@ export function ProductDetailPage({
               {/* Size Variant */}
               <div>
                 <span className="text-xs font-bold text-gray-700 block mb-1.5 uppercase">
-                  Size / Edition: <span className="text-[#0A3B74]">{selectedSize}</span>
+                  Size / Edition: <span className="text-sk-navy">{selectedSize}</span>
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {['Standard', 'Pro Edition', 'Max Edition'].map((sz) => (
                     <button
+                      type="button"
                       key={sz}
                       onClick={() => setSelectedSize(sz)}
                       className={`text-xs px-3.5 py-1.5 rounded-xs border font-bold transition cursor-pointer ${
                         selectedSize === sz
-                          ? 'border-[#0A3B74] bg-blue-50 text-[#0A3B74] ring-1 ring-[#0A3B74]'
+                          ? 'border-sk-navy bg-blue-50 text-sk-navy ring-1 ring-sk-navy'
                           : 'border-gray-300 text-gray-700 hover:border-gray-400'
                       }`}
                     >
@@ -576,16 +630,17 @@ export function ProductDetailPage({
               {/* Storage Variant */}
               <div>
                 <span className="text-xs font-bold text-gray-700 block mb-1.5 uppercase">
-                  Storage / Capacity: <span className="text-[#0A3B74]">{selectedStorage}</span>
+                  Storage / Capacity: <span className="text-sk-navy">{selectedStorage}</span>
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {['128GB', '256GB', '512GB'].map((stg) => (
                     <button
+                      type="button"
                       key={stg}
                       onClick={() => setSelectedStorage(stg)}
                       className={`text-xs px-3.5 py-1.5 rounded-xs border font-bold transition cursor-pointer ${
                         selectedStorage === stg
-                          ? 'border-[#0A3B74] bg-blue-50 text-[#0A3B74] ring-1 ring-[#0A3B74]'
+                          ? 'border-sk-navy bg-blue-50 text-sk-navy ring-1 ring-sk-navy'
                           : 'border-gray-300 text-gray-700 hover:border-gray-400'
                       }`}
                     >
@@ -598,26 +653,26 @@ export function ProductDetailPage({
               {/* Color Variant */}
               <div>
                 <span className="text-xs font-bold text-gray-700 block mb-1.5 uppercase">
-                  Color: <span className="text-[#0A3B74]">{selectedColor}</span>
+                  Color: <span className="text-sk-navy">{selectedColor}</span>
                 </span>
-                <div className="flex gap-2">
+                <div className="flex flex-wrap gap-2">
                   {[
-                    { name: 'Space Grey', bg: '#4A4A4A' },
-                    { name: 'Silver', bg: '#E0E0E0' },
-                    { name: 'Deep Navy', bg: '#0A3B74' },
+                    { name: 'Space Grey', swatchClass: 'bg-neutral-600' },
+                    { name: 'Silver', swatchClass: 'bg-gray-300' },
+                    { name: 'Deep Navy', swatchClass: 'bg-sk-navy' },
                   ].map((c) => (
                     <button
+                      type="button"
                       key={c.name}
                       onClick={() => setSelectedColor(c.name)}
                       className={`flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-xs border font-medium transition cursor-pointer ${
                         selectedColor === c.name
-                          ? 'border-[#0A3B74] bg-blue-50 text-[#0A3B74] ring-1 ring-[#0A3B74]'
+                          ? 'border-sk-navy bg-blue-50 text-sk-navy ring-1 ring-sk-navy'
                           : 'border-gray-300 text-gray-700 hover:border-gray-400'
                       }`}
                     >
                       <span
-                        className="w-3 h-3 rounded-full border border-gray-300"
-                        style={{ backgroundColor: c.bg }}
+                        className={`w-3 h-3 rounded-full border border-gray-300 ${c.swatchClass}`}
                       />
                       <span>{c.name}</span>
                     </button>
@@ -629,19 +684,19 @@ export function ProductDetailPage({
             {/* Available Offers Box */}
             <div className="p-3 bg-green-50/50 border border-green-200 rounded-xs space-y-2 text-xs">
               <h4 className="font-bold text-gray-900 flex items-center gap-1.5">
-                <Tag className="w-3.5 h-3.5 text-[#388E3C]" /> Available Offers
+                <Tag className="w-3.5 h-3.5 text-sk-green" /> Available Offers
               </h4>
               <ul className="space-y-1 text-gray-700">
                 <li className="flex items-start gap-1.5">
-                  <span className="font-bold text-[#388E3C] shrink-0">Bank Offer:</span>
+                  <span className="font-bold text-sk-green shrink-0">Bank Offer:</span>
                   <span>5% Unlimited Cashback on ShopKart Axis Bank Credit Card.</span>
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="font-bold text-[#388E3C] shrink-0">Special Price:</span>
+                  <span className="font-bold text-sk-green shrink-0">Special Price:</span>
                   <span>Get extra ₹3,000 off on exchange of old functional electronics.</span>
                 </li>
                 <li className="flex items-start gap-1.5">
-                  <span className="font-bold text-[#388E3C] shrink-0">Partner Offer:</span>
+                  <span className="font-bold text-sk-green shrink-0">Partner Offer:</span>
                   <span>Sign-up for ShopKart Pay Later & get free ₹500 shopping voucher.</span>
                 </li>
               </ul>
@@ -649,22 +704,26 @@ export function ProductDetailPage({
 
             {/* Pincode Validator with Error Path Testing */}
             <div className="pt-2 border-t border-gray-100">
-              <div className="flex items-center gap-3">
-                <span className="text-xs font-bold text-gray-700 flex items-center gap-1 shrink-0">
-                  <MapPin className="w-3.5 h-3.5 text-[#0A3B74]" /> Delivery
-                </span>
+              <div className="flex flex-wrap items-center gap-3">
+                <label htmlFor="pdp-pincode-input" className="text-xs font-bold text-gray-700 flex items-center gap-1 shrink-0">
+                  <MapPin className="w-3.5 h-3.5 text-sk-navy" /> Delivery
+                </label>
                 <div className="flex items-center gap-2">
                   <input
+                    id="pdp-pincode-input"
                     type="text"
                     value={pincode}
                     onChange={(e) => setPincode(e.target.value)}
                     maxLength={6}
+                    aria-invalid={pincodeStatus === 'INVALID'}
+                    aria-describedby={pincodeStatus === 'VALID' || pincodeStatus === 'INVALID' ? 'pdp-pincode-status' : undefined}
                     placeholder="Enter pincode"
-                    className="w-28 text-xs p-1.5 border-b-2 border-[#0A3B74] focus:outline-none font-semibold text-gray-800"
+                    className="w-28 text-xs p-1.5 border-b-2 border-sk-navy focus:outline-none font-semibold text-gray-800"
                   />
                   <button
+                    type="button"
                     onClick={handleCheckPincode}
-                    className="text-xs font-bold text-[#0A3B74] hover:underline cursor-pointer"
+                    className="text-xs font-bold text-sk-navy hover:underline cursor-pointer"
                   >
                     Check
                   </button>
@@ -672,14 +731,14 @@ export function ProductDetailPage({
               </div>
 
               {pincodeStatus === 'VALID' ? (
-                <div className="text-xs text-gray-700 mt-2 space-y-0.5">
-                  <p className="font-semibold text-[#388E3C]">{pincodeMessage}</p>
-                  <p className="text-gray-500 text-[11px]">
+                <div id="pdp-pincode-status" className="text-xs text-gray-700 mt-2 space-y-0.5">
+                  <p className="font-semibold text-sk-green">{pincodeMessage}</p>
+                  <p className="text-sk-muted text-[11px]">
                     Fast delivery available for pincode {pincode}
                   </p>
                 </div>
               ) : pincodeStatus === 'INVALID' ? (
-                <div className="text-xs text-red-600 font-semibold mt-2">
+                <div id="pdp-pincode-status" className="text-xs text-red-700 font-semibold mt-2">
                   {pincodeMessage}
                 </div>
               ) : null}
@@ -688,10 +747,10 @@ export function ProductDetailPage({
             {/* Frequently Bought Together Bundle Card (Agent 12) */}
             <div className="pt-3 border-t border-gray-100 bg-gray-50/80 p-3.5 rounded-xs border border-gray-200">
               <h4 className="text-xs font-bold text-gray-900 uppercase tracking-wider mb-2 flex items-center gap-1.5">
-                <Plus className="w-3.5 h-3.5 text-[#0A3B74]" /> Frequently Bought Together
+                <Plus className="w-3.5 h-3.5 text-sk-navy" /> Frequently Bought Together
               </h4>
               <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <img
                     src={displayMainImage}
                     alt=""
@@ -703,7 +762,7 @@ export function ProductDetailPage({
                     }
                     className="w-12 h-12 object-contain bg-white rounded border border-gray-200 p-1"
                   />
-                  <span className="text-gray-400 font-black">+</span>
+                  <span className="text-sk-muted font-black">+</span>
                   <div className="w-12 h-12 bg-white rounded border border-gray-200 p-1 flex items-center justify-center text-center">
                     <span className="text-[9px] font-bold text-gray-600 leading-tight">Armor Case</span>
                   </div>
@@ -711,18 +770,19 @@ export function ProductDetailPage({
                     <p className="font-bold text-gray-900">
                       Total Bundle: ₹{(currentPrice + 499).toLocaleString('en-IN')}
                     </p>
-                    <p className="text-[11px] text-[#388E3C] font-semibold">
+                    <p className="text-[11px] text-sk-green font-semibold">
                       Save ₹500 when bought together
                     </p>
                   </div>
                 </div>
 
                 <button
+                  type="button"
                   onClick={handleAddBundle}
                   className={`px-4 py-2 text-xs font-bold uppercase rounded-xs transition cursor-pointer shadow-xs ${
                     bundleAdded
-                      ? 'bg-[#388E3C] text-white'
-                      : 'bg-[#0A3B74] hover:bg-blue-900 text-white'
+                      ? 'bg-sk-green text-white'
+                      : 'bg-sk-navy hover:bg-sk-navy-dark text-white'
                   }`}
                 >
                   {bundleAdded ? 'Bundle Added!' : 'Add 2 Items to Cart'}
@@ -731,11 +791,12 @@ export function ProductDetailPage({
             </div>
 
             {/* Viral Loops: Price Drop / Back-in-Stock Alert Toggle (Agent 13) */}
-            <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-gray-100 text-xs">
               <span className="text-gray-600">Want notifications for this item?</span>
               <button
-                onClick={() => setShowAlertModal(true)}
-                className="flex items-center gap-1.5 text-[#0A3B74] font-bold hover:underline cursor-pointer"
+                type="button"
+                onClick={() => openAlertModal('PRICE_DROP')}
+                className="flex items-center gap-1.5 text-sk-navy font-bold hover:underline cursor-pointer"
               >
                 <BellRing className="w-3.5 h-3.5" />
                 <span>Notify me on Price Drop</span>
@@ -751,39 +812,40 @@ export function ProductDetailPage({
             {product.specifications && (
               <div className="pt-2 border-t border-gray-100 space-y-2">
                 <h4 className="text-sm font-bold text-gray-900">Specifications</h4>
-                <div className="bg-gray-50 p-3 rounded-xs text-xs space-y-1.5 text-gray-800 font-mono whitespace-pre-line border border-gray-200">
+                <div className="bg-gray-50 p-3 rounded-xs text-xs space-y-1.5 text-gray-800 font-mono whitespace-pre-line border border-gray-200 overflow-x-auto">
                   {product.specifications}
                 </div>
               </div>
             )}
 
             {/* Seller & Warranty Information */}
-            <div className="pt-2 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600 bg-gray-50 p-3 rounded-xs">
+            <div className="pt-2 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3 text-xs text-gray-600 bg-gray-50 p-3 rounded-xs">
               <div>
-                <span className="text-gray-500 block">Seller</span>
+                <span className="text-sk-muted block">Seller</span>
                 <span className="font-bold text-gray-900 text-sm">
                   {product.sellerName || 'ShopKart Authorized Retail'}
                 </span>
-                <span className="text-[11px] text-[#388E3C] font-semibold flex items-center gap-1 mt-0.5">
+                <span className="text-[11px] text-sk-green font-semibold flex items-center gap-1 mt-0.5">
                   <span>4.8</span>
                   <Star className="w-3 h-3 fill-current inline" />
                   <span>Seller Rating</span>
                 </span>
               </div>
               <div className="flex items-center gap-2 text-right">
-                <RotateCcw className="w-4 h-4 text-[#0A3B74]" />
+                <RotateCcw className="w-4 h-4 text-sk-navy" />
                 <span className="font-medium">7 Days Replacement Policy</span>
               </div>
             </div>
 
             {/* SOCIAL PROOF & MEDIA REVIEWS (Agent 14) */}
             <div className="pt-4 border-t border-gray-200 space-y-4">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="text-base font-bold text-gray-900">Ratings & Reviews</h3>
-                  <p className="text-xs text-gray-500">{totalRev} customer reviews verified</p>
+                  <p className="text-xs text-sk-muted">{totalRev} customer reviews verified</p>
                 </div>
                 <button
+                  type="button"
                   onClick={() => setShowReviewModal(true)}
                   className="bg-white border border-gray-300 hover:border-gray-500 text-gray-800 font-bold text-xs px-4 py-2 rounded-xs shadow-xs transition cursor-pointer"
                 >
@@ -796,24 +858,24 @@ export function ProductDetailPage({
                 <div className="sm:col-span-4 text-center border-b sm:border-b-0 sm:border-r border-gray-200 pb-3 sm:pb-0">
                   <div className="text-4xl font-black text-gray-900">
                     {product.rating ? product.rating.toFixed(1) : '4.3'}
-                    <Star className="w-6 h-6 fill-current text-[#388E3C] inline ml-1" />
+                    <Star className="w-6 h-6 fill-current text-sk-green inline ml-1" />
                   </div>
-                  <p className="text-xs text-gray-500 mt-1">{totalRev} Ratings & Reviews</p>
+                  <p className="text-xs text-sk-muted mt-1">{totalRev} Ratings & Reviews</p>
                 </div>
 
                 <div className="sm:col-span-8 space-y-1.5 text-xs">
                   {ratingDistribution.map((r) => (
                     <div key={r.stars} className="flex items-center gap-2">
                       <span className="w-6 text-right font-bold text-gray-700 flex items-center justify-end gap-0.5">
-                        {r.stars} <Star className="w-2.5 h-2.5 fill-amber-400 text-amber-400 shrink-0" />
+                        {r.stars} <Star className="w-2.5 h-2.5 fill-amber-700 text-amber-700 shrink-0" />
                       </span>
                       <div className="flex-1 h-2 bg-gray-200 rounded-full overflow-hidden">
                         <div
-                          className="h-full bg-[#388E3C] rounded-full"
+                          className="h-full bg-sk-green rounded-full"
                           style={{ width: `${r.pct}%` }}
                         />
                       </div>
-                      <span className="w-8 text-right text-gray-400 text-[10px]">{r.count}</span>
+                      <span className="w-8 text-right text-sk-muted text-[10px]">{r.count}</span>
                     </div>
                   ))}
                 </div>
@@ -822,14 +884,14 @@ export function ProductDetailPage({
               {/* Reviews List */}
               <div className="divide-y divide-gray-100">
                 {reviews.length === 0 ? (
-                  <p className="text-xs text-gray-500 py-4">
+                  <p className="text-xs text-sk-muted py-4">
                     No reviews yet. Be the first to review this product!
                   </p>
                 ) : (
                   reviews.map((rev) => (
                     <div key={rev.id} className="py-3 text-xs space-y-1.5">
                       <div className="flex items-center gap-2">
-                        <div className="bg-[#388E3C] text-white font-bold text-[10px] px-1.5 py-0.2 rounded-xs flex items-center gap-0.5">
+                        <div className="bg-sk-green text-white font-bold text-[10px] px-1.5 py-0.5 rounded-xs flex items-center gap-0.5">
                           <span>{rev.rating}</span>
                           <Star className="w-2 h-2 fill-current" />
                         </div>
@@ -838,16 +900,16 @@ export function ProductDetailPage({
                       <p className="text-gray-700 leading-relaxed">{rev.comment}</p>
 
                       {/* Mock Verified Buyer & Media Attachments */}
-                      <div className="flex items-center gap-2 text-gray-400 text-[10px] pt-1">
-                        <span className="font-semibold text-gray-600">{rev.userName}</span>
+                      <div className="flex flex-wrap items-center gap-2 text-sk-muted text-[10px] pt-1">
+                        <span className="font-semibold text-gray-700">{rev.userName}</span>
                         <span>•</span>
                         {rev.verifiedPurchase && (
-                          <span className="text-[#388E3C] font-semibold flex items-center gap-0.5">
+                          <span className="text-sk-green font-semibold flex items-center gap-0.5">
                             <Check className="w-2.5 h-2.5" /> Certified Buyer
                           </span>
                         )}
                         <span>•</span>
-                        <span className="flex items-center gap-1 text-gray-500 cursor-pointer hover:text-gray-800">
+                        <span className="flex items-center gap-1 text-sk-muted">
                           <ThumbsUp className="w-2.5 h-2.5" /> Helpful (14)
                         </span>
                       </div>
@@ -860,46 +922,47 @@ export function ProductDetailPage({
         </div>
       </div>
 
-      {/* Sticky Mobile / Scroll CTA Bar (Agent 04) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 p-2.5 px-4 flex items-center justify-between sm:hidden shadow-lg">
-        <div>
-          <span className="text-xs text-gray-500 block">Total</span>
-          <span className="font-black text-base text-gray-900">
-            ₹{currentPrice.toLocaleString('en-IN')}
-          </span>
-        </div>
-        <div className="flex gap-2">
-          <button
-            onClick={handleAddToCart}
-            className="bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs px-4 py-2.5 rounded-xs uppercase shadow-xs transition"
-          >
-            Add to Cart
-          </button>
-          <button
-            onClick={handleBuyNow}
-            className="bg-[#FF7A00] hover:bg-[#E66A00] text-white font-bold text-xs px-5 py-2.5 rounded-xs uppercase shadow-xs cursor-pointer transition"
-          >
-            Buy Now
-          </button>
-        </div>
-      </div>
-
       {/* Review Submission Modal with Media Attachment Support */}
       {showReviewModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
-          <div className="bg-white rounded-xs shadow-2xl max-w-md w-full p-6">
-            <h3 className="text-lg font-bold text-gray-900 mb-3">Rate & Review Product</h3>
-            <form onSubmit={handleReviewSubmit} className="space-y-4">
+        <div
+          ref={reviewModalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pdp-review-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowReviewModal(false);
+          }}
+        >
+          <div className="bg-white rounded-xs shadow-2xl max-w-md w-full p-6 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between mb-3">
+              <h3 id="pdp-review-modal-title" className="text-lg font-bold text-gray-900">Rate & Review Product</h3>
+              <button
+                type="button"
+                onClick={() => setShowReviewModal(false)}
+                aria-label="Close review modal"
+                className="text-sk-muted hover:text-gray-800 p-1 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={handleReviewSubmit} noValidate className="space-y-4">
+              {reviewError && (
+                <p id="pdp-review-error" role="alert" className="text-xs font-semibold text-rose-700 bg-rose-50 border border-rose-200 rounded p-2">
+                  {reviewError}
+                </p>
+              )}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Your Rating</label>
+                <span className="block text-xs font-bold text-gray-700 mb-1">Your Rating</span>
                 <div className="flex items-center gap-2">
                   {[1, 2, 3, 4, 5].map((star) => (
                     <button
                       type="button"
                       key={star}
                       onClick={() => setReviewRating(star)}
+                      aria-label={`Rate ${star} star${star > 1 ? 's' : ''}`}
                       className={`p-1.5 rounded transition cursor-pointer ${
-                        star <= reviewRating ? 'text-[#388E3C]' : 'text-gray-300'
+                        star <= reviewRating ? 'text-sk-green' : 'text-gray-300'
                       }`}
                     >
                       <Star className="w-6 h-6 fill-current" />
@@ -910,34 +973,47 @@ export function ProductDetailPage({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Headline</label>
+                <label htmlFor="pdp-review-title" className="block text-xs font-bold text-gray-700 mb-1">Headline</label>
                 <input
+                  ref={reviewTitleInputRef}
+                  id="pdp-review-title"
                   type="text"
                   required
                   value={reviewTitle}
-                  onChange={(e) => setReviewTitle(e.target.value)}
+                  onChange={(e) => {
+                    setReviewTitle(e.target.value);
+                    if (reviewError) setReviewError('');
+                  }}
+                  aria-invalid={Boolean(reviewError && !reviewTitle.trim())}
+                  aria-describedby={reviewError && !reviewTitle.trim() ? 'pdp-review-error' : undefined}
                   placeholder="e.g. Exceptional battery life and build quality"
-                  className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[#0A3B74] focus:outline-none"
+                  className="w-full text-xs p-2 border border-gray-300 rounded focus:border-sk-navy focus:outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">Detailed Review</label>
+                <label htmlFor="pdp-review-comment" className="block text-xs font-bold text-gray-700 mb-1">Detailed Review</label>
                 <textarea
+                  id="pdp-review-comment"
                   rows={4}
                   required
                   value={reviewComment}
-                  onChange={(e) => setReviewComment(e.target.value)}
+                  onChange={(e) => {
+                    setReviewComment(e.target.value);
+                    if (reviewError) setReviewError('');
+                  }}
+                  aria-invalid={Boolean(reviewError && !reviewComment.trim())}
+                  aria-describedby={reviewError && !reviewComment.trim() ? 'pdp-review-error' : undefined}
                   placeholder="Share your experience regarding performance, packaging, and reliability..."
-                  className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[#0A3B74] focus:outline-none"
+                  className="w-full text-xs p-2 border border-gray-300 rounded focus:border-sk-navy focus:outline-none"
                 />
               </div>
 
               {/* Photo / Media Attachment Field (Agent 14) */}
               <div>
-                <label className="block text-xs font-bold text-gray-700 mb-1">
+                <span className="block text-xs font-bold text-gray-700 mb-1">
                   Upload Photos / Video
-                </label>
+                </span>
                 <div className="border-2 border-dashed border-gray-300 rounded p-3 text-center">
                   <input
                     type="file"
@@ -949,7 +1025,7 @@ export function ProductDetailPage({
                   />
                   <label
                     htmlFor="review-media-input"
-                    className="cursor-pointer text-xs text-[#0A3B74] font-bold flex items-center justify-center gap-1.5"
+                    className="cursor-pointer text-xs text-sk-navy font-bold flex items-center justify-center gap-1.5"
                   >
                     <ImageIcon className="w-4 h-4" /> Add Photos or Unboxing Video
                   </label>
@@ -978,14 +1054,14 @@ export function ProductDetailPage({
                 <button
                   type="button"
                   onClick={() => setShowReviewModal(false)}
-                  className="px-4 py-2 text-xs font-bold text-gray-600 hover:bg-gray-100 rounded-xs cursor-pointer"
+                  className="px-4 py-2 text-xs font-bold text-gray-700 hover:bg-gray-100 rounded-xs cursor-pointer"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={submittingReview}
-                  className="px-5 py-2 text-xs font-bold bg-[#0A3B74] hover:bg-[#002F6C] text-white rounded-xs shadow-xs cursor-pointer"
+                  className="px-5 py-2 text-xs font-bold bg-sk-navy hover:bg-sk-navy-dark text-white rounded-xs shadow-xs cursor-pointer disabled:opacity-60"
                 >
                   {submittingReview ? 'Submitting...' : 'Submit Certified Review'}
                 </button>
@@ -997,20 +1073,36 @@ export function ProductDetailPage({
 
       {/* Price Drop & Back in Stock Alert Modal (Agent 13) */}
       {showAlertModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+        <div
+          ref={alertModalRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pdp-alert-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) {
+              setShowAlertModal(false);
+              setAlertSubscribed(false);
+              setAlertError('');
+            }
+          }}
+        >
           <div className="bg-white rounded-xs shadow-2xl max-w-sm w-full p-5 relative">
             <button
+              type="button"
               onClick={() => {
                 setShowAlertModal(false);
                 setAlertSubscribed(false);
+                setAlertError('');
               }}
-              className="absolute top-3 right-3 text-gray-400 hover:text-gray-700 p-1"
+              aria-label="Close alert modal"
+              className="absolute top-3 right-3 text-sk-muted hover:text-gray-800 p-1 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
             <div className="flex items-center gap-2 mb-2">
-              <BellRing className="w-5 h-5 text-[#0A3B74]" />
-              <h3 className="font-bold text-sm text-gray-900">
+              <BellRing className="w-5 h-5 text-sk-navy" />
+              <h3 id="pdp-alert-modal-title" className="font-bold text-sm text-gray-900">
                 {alertMode === 'BACK_IN_STOCK' ? 'Set Back-in-Stock Alert' : 'Set Price Drop Alert'}
               </h3>
             </div>
@@ -1021,8 +1113,8 @@ export function ProductDetailPage({
             </p>
 
             {alertSubscribed ? (
-              <div className="p-3 bg-green-50 border border-green-200 rounded text-xs text-[#388E3C] font-bold flex items-center gap-1.5">
-                <CheckCircle className="w-4 h-4 text-[#388E3C] shrink-0" />
+              <div className="p-3 bg-green-50 border border-green-200 rounded text-xs text-sk-green font-bold flex items-center gap-1.5">
+                <CheckCircle className="w-4 h-4 text-sk-green shrink-0" />
                 <span>
                   {alertMode === 'BACK_IN_STOCK'
                     ? 'Back-in-stock alert saved! We will notify you when this item is restocked.'
@@ -1032,34 +1124,56 @@ export function ProductDetailPage({
             ) : (
               <div className="space-y-3">
                 <div>
-                  <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                  <label htmlFor="pdp-alert-email" className="block text-[11px] font-bold text-gray-700 mb-1">
                     Notification Email
                   </label>
                   <input
+                    ref={alertEmailInputRef}
+                    id="pdp-alert-email"
                     type="email"
-                    value={alertEmail || (user?.email || '')}
-                    onChange={(e) => setAlertEmail(e.target.value)}
+                    value={alertEmail}
+                    onChange={(e) => {
+                      setAlertEmail(e.target.value);
+                      if (alertError) setAlertError('');
+                    }}
+                    aria-invalid={Boolean(alertError)}
+                    aria-describedby={alertError ? 'pdp-alert-error' : undefined}
                     placeholder="name@example.com"
-                    className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[#0A3B74] focus:outline-none"
+                    className="w-full text-xs p-2 border border-gray-300 rounded focus:border-sk-navy focus:outline-none"
                   />
+                  {alertError && (
+                    <p id="pdp-alert-error" className="text-[11px] text-rose-700 font-semibold mt-1">
+                      {alertError}
+                    </p>
+                  )}
                 </div>
                 {alertMode === 'PRICE_DROP' && (
                   <div>
-                    <label className="block text-[11px] font-bold text-gray-700 mb-1">
+                    <label htmlFor="pdp-alert-target-price" className="block text-[11px] font-bold text-gray-700 mb-1">
                       Target Price (₹)
                     </label>
                     <input
+                      id="pdp-alert-target-price"
                       type="number"
                       value={alertTargetPrice}
                       onChange={(e) => setAlertTargetPrice(e.target.value)}
                       placeholder={`e.g. ${Math.round(currentPrice * 0.9)}`}
-                      className="w-full text-xs p-2 border border-gray-300 rounded focus:border-[#0A3B74] focus:outline-none"
+                      className="w-full text-xs p-2 border border-gray-300 rounded focus:border-sk-navy focus:outline-none"
                     />
                   </div>
                 )}
                 <button
-                  onClick={() => setAlertSubscribed(true)}
-                  className="w-full py-2 bg-[#0A3B74] text-white font-bold text-xs uppercase rounded-xs hover:bg-[#002F6C] transition cursor-pointer"
+                  type="button"
+                  onClick={() => {
+                    const effectiveEmail = alertEmail.trim();
+                    if (!effectiveEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(effectiveEmail)) {
+                      setAlertError('Please enter a valid email address.');
+                      return;
+                    }
+                    setAlertError('');
+                    setAlertSubscribed(true);
+                  }}
+                  className="w-full py-2 bg-sk-navy text-white font-bold text-xs uppercase rounded-xs hover:bg-sk-navy-dark transition cursor-pointer"
                 >
                   {alertMode === 'BACK_IN_STOCK' ? 'Notify Me' : 'Activate Alert'}
                 </button>
@@ -1069,8 +1183,8 @@ export function ProductDetailPage({
         </div>
       )}
 
-      {/* Sticky Bottom CTA Bar (Agent 04: Mobile & Scroll View) */}
-      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3 md:hidden">
+      {/* Single Sticky Mobile CTA Bar (Agent 04: < 768px) */}
+      <div className="fixed bottom-0 left-0 right-0 z-40 bg-white border-t border-gray-200 px-3 sm:px-4 py-2.5 shadow-2xl flex items-center justify-between gap-3 md:hidden">
         <div className="flex items-center gap-2.5 min-w-0">
           <img
             src={displayMainImage}
@@ -1090,7 +1204,7 @@ export function ProductDetailPage({
                 ₹{currentPrice.toLocaleString('en-IN')}
               </span>
               {currentOriginalPrice && (
-                <span className="text-[10px] text-gray-400 line-through">
+                <span className="text-[10px] text-sk-muted line-through">
                   ₹{currentOriginalPrice.toLocaleString('en-IN')}
                 </span>
               )}
@@ -1101,11 +1215,9 @@ export function ProductDetailPage({
         <div className="flex items-center gap-2 shrink-0">
           {product.stock === 0 ? (
             <button
-              onClick={() => {
-                setAlertMode('BACK_IN_STOCK');
-                setShowAlertModal(true);
-              }}
-              className="py-2 px-3 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs uppercase rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
+              type="button"
+              onClick={() => openAlertModal('BACK_IN_STOCK')}
+              className="py-2 px-3 bg-sk-navy hover:bg-sk-navy-dark text-white font-bold text-xs uppercase rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
             >
               <BellRing className="w-3.5 h-3.5" />
               <span>Notify Me</span>
@@ -1113,15 +1225,17 @@ export function ProductDetailPage({
           ) : (
             <>
               <button
+                type="button"
                 onClick={handleAddToCart}
-                className="py-2 px-3 bg-[#0A3B74] hover:bg-[#002F6C] text-white font-bold text-xs uppercase rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
+                className="py-2 px-3 bg-sk-navy hover:bg-sk-navy-dark text-white font-bold text-xs uppercase rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
               >
                 <ShoppingCart className="w-3.5 h-3.5" />
                 <span>Add</span>
               </button>
               <button
+                type="button"
                 onClick={handleBuyNow}
-                className="py-2 px-4 bg-[#FF7A00] hover:bg-[#E66A00] text-white font-bold text-xs uppercase rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
+                className="py-2 px-4 bg-sk-orange hover:bg-sk-orange-hover text-white font-bold text-xs uppercase rounded-xs shadow-xs transition flex items-center gap-1 cursor-pointer"
               >
                 <Zap className="w-3.5 h-3.5 fill-current" />
                 <span>Buy Now</span>

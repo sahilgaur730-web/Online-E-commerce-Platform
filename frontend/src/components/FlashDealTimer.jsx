@@ -70,21 +70,21 @@ export function FlashDealTimer({ serverTime, endTime, onExpire }) {
 
   return (
     <div className="flex items-center gap-2 text-xs text-gray-700 bg-gray-100/90 px-2.5 py-1 rounded-sm border border-gray-200/80 shrink-0">
-      <Clock className="w-3.5 h-3.5 text-[#0A3B74]" />
-      <span className="text-[11px] font-semibold text-gray-500 uppercase tracking-tight hidden sm:inline">
+      <Clock className="w-3.5 h-3.5 text-sk-navy" />
+      <span className="text-[11px] font-semibold text-sk-muted uppercase tracking-tight hidden sm:inline">
         Ends in:
       </span>
       {/* Tabular numbers with fixed width boxes preventing layout shifts */}
       <div className="flex items-center gap-1 font-mono tabular-nums text-xs font-black">
-        <span className="bg-[#0A3B74] text-white px-1.5 py-0.5 rounded-xs min-w-[26px] text-center inline-block shadow-2xs">
+        <span className="bg-sk-navy text-white px-1.5 py-0.5 rounded-xs min-w-[26px] text-center inline-block shadow-2xs">
           {pad(timeLeft.hours)}
         </span>
-        <span className="text-gray-400 font-bold">:</span>
-        <span className="bg-[#0A3B74] text-white px-1.5 py-0.5 rounded-xs min-w-[26px] text-center inline-block shadow-2xs">
+        <span className="text-sk-muted font-bold">:</span>
+        <span className="bg-sk-navy text-white px-1.5 py-0.5 rounded-xs min-w-[26px] text-center inline-block shadow-2xs">
           {pad(timeLeft.minutes)}
         </span>
-        <span className="text-gray-400 font-bold">:</span>
-        <span className="bg-[#FF7A00] text-white px-1.5 py-0.5 rounded-xs min-w-[26px] text-center inline-block shadow-2xs">
+        <span className="text-sk-muted font-bold">:</span>
+        <span className="bg-sk-orange text-white px-1.5 py-0.5 rounded-xs min-w-[26px] text-center inline-block shadow-2xs">
           {pad(timeLeft.seconds)}
         </span>
       </div>

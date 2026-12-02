@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createJiti } from '../../node_modules/jiti/lib/jiti.cjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -73,9 +74,9 @@ expectedRootVars.forEach(v => {
 });
 
 // ============================================================================
-// 2. ARBITRARY HEX CLASS AUDIT IN CORE COMPONENTS
+// 2. ARBITRARY HEX CLASS & NATIVE DIALOG AUDIT ACROSS ALL JSX FILES
 // ============================================================================
-console.log('\n--- SUITE 2: Absence of Arbitrary Hex Classes in Core Components ---');
+console.log('\n--- SUITE 2: Zero Arbitrary Hex Classes & Native Dialogs Across All JSX ---');
 
 const coreComponents = [
   'pages/CatalogPage.jsx',
@@ -85,22 +86,8 @@ const coreComponents = [
 ];
 
 const arbitraryHexRegex = /(?:bg|text|border|fill|stroke|ring)-\[#[0-9a-fA-F]+\]/g;
+const nativeDialogRegex = /\b(?:alert|confirm|prompt)\s*\(/g;
 
-coreComponents.forEach(relPath => {
-  const fullPath = path.resolve(frontendSrcDir, relPath);
-  runTest(`Zero arbitrary hex classes in core file: ${relPath}`, () => {
-    assert.ok(fs.existsSync(fullPath), `File must exist: ${relPath}`);
-    const source = fs.readFileSync(fullPath, 'utf8');
-    const matches = source.match(arbitraryHexRegex) || [];
-    assert.strictEqual(
-      matches.length,
-      0,
-      `Expected 0 arbitrary hex classes in ${relPath}, but found ${matches.length}: ${JSON.stringify(matches)}`
-    );
-  });
-});
-
-// Inventory all other .jsx files for thorough visibility
 function scanAllJsx(dir) {
   let list = [];
   for (const item of fs.readdirSync(dir)) {
@@ -117,21 +104,36 @@ function scanAllJsx(dir) {
 }
 
 const allJsxFiles = scanAllJsx(frontendSrcDir);
-console.log(`\n  [INFO] Audited ${allJsxFiles.length} JSX files across frontend/src/`);
-const nonCoreWithHexes = [];
-allJsxFiles.forEach(f => {
-  const rel = path.relative(frontendSrcDir, f).replace(/\\/g, '/');
-  if (!coreComponents.includes(rel)) {
-    const content = fs.readFileSync(f, 'utf8');
-    const matches = content.match(arbitraryHexRegex) || [];
-    if (matches.length > 0) {
-      nonCoreWithHexes.push({ file: rel, count: matches.length });
-    }
-  }
+console.log(`  [INFO] Auditing ${allJsxFiles.length} JSX files across frontend/src/`);
+
+allJsxFiles.forEach(fullPath => {
+  const relPath = path.relative(frontendSrcDir, fullPath).replace(/\\/g, '/');
+  runTest(`Zero arbitrary hex classes in ${relPath}`, () => {
+    const source = fs.readFileSync(fullPath, 'utf8');
+    const matches = source.match(arbitraryHexRegex) || [];
+    assert.strictEqual(
+      matches.length,
+      0,
+      `Expected 0 arbitrary hex classes in ${relPath}, but found ${matches.length}: ${JSON.stringify(matches)}`
+    );
+  });
+
+  runTest(`Zero native alert/confirm/prompt calls in ${relPath}`, () => {
+    const source = fs.readFileSync(fullPath, 'utf8');
+    const matches = source.match(nativeDialogRegex) || [];
+    assert.strictEqual(
+      matches.length,
+      0,
+      `Expected 0 native alert/confirm/prompt calls in ${relPath}, but found ${matches.length}: ${JSON.stringify(matches)}`
+    );
+  });
 });
-console.log(`  [INFO] Non-core components with legacy hexes (out of M3 scope): ${nonCoreWithHexes.length} files`);
-nonCoreWithHexes.forEach(item => {
-  console.log(`         - ${item.file}: ${item.count} legacy hexes`);
+
+coreComponents.forEach(relPath => {
+  const fullPath = path.resolve(frontendSrcDir, relPath);
+  runTest(`Core file exists: ${relPath}`, () => {
+    assert.ok(fs.existsSync(fullPath), `File must exist: ${relPath}`);
+  });
 });
 
 // ============================================================================
@@ -318,6 +320,257 @@ invalidPincodes.forEach(({ val, expectedMsg, desc, valid }) => {
       assert.ok(err.includes(expectedMsg), `Expected error containing "${expectedMsg}", got: "${err}"`);
     });
   }
+});
+
+// ============================================================================
+// 5. M4 RESPONSIVE, ACCESSIBILITY, CONTRACT & ASSET CLEANUP CHECKS
+// ============================================================================
+console.log('\n--- SUITE 5: M4 Responsive, Accessibility, Contract & Asset Cleanup ---');
+
+runTest('index.css prefers-reduced-motion covers all UI animations', () => {
+  const rmIdx = indexCssContent.indexOf('@media (prefers-reduced-motion: reduce)');
+  assert.ok(rmIdx !== -1, 'prefers-reduced-motion media query must exist');
+  const rmBlock = indexCssContent.slice(rmIdx);
+  for (const cls of [
+    '.category-item-lift',
+    '.card-lift',
+    '.animate-cart-bounce',
+    '.animate-heart-bounce',
+    '.fly-projectile',
+    '.skeleton-shimmer',
+    '.story-ring',
+    '.visual-scan-beam',
+  ]) {
+    assert.ok(rmBlock.includes(cls), `prefers-reduced-motion block must cover ${cls}`);
+  }
+});
+
+runTest('All modal files implement role="dialog", aria-modal="true", and Escape handling', () => {
+  const modalFiles = [
+    'components/ConfirmModal.jsx',
+    'components/LoginModal.jsx',
+    'components/DailyStreakModal.jsx',
+    'components/SuperCoinsLedgerModal.jsx',
+    'components/ReferralModal.jsx',
+    'components/VisualSearchModal.jsx',
+    'pages/OrderDetailPage.jsx',
+    'pages/SellerPortalPage.jsx',
+    'pages/AdminDashboardPage.jsx',
+  ];
+  for (const rel of modalFiles) {
+    const src = fs.readFileSync(path.resolve(frontendSrcDir, rel), 'utf8');
+    assert.ok(src.includes('role="dialog"'), `${rel} must define role="dialog"`);
+    assert.ok(src.includes('aria-modal="true"'), `${rel} must define aria-modal="true"`);
+    assert.ok(src.includes('Escape'), `${rel} must handle Escape key`);
+  }
+});
+
+runTest('ProductDetailPage has single mobile sticky CTA bar and no stale ₹49 fee', () => {
+  const pdpSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'pages/ProductDetailPage.jsx'), 'utf8');
+  const stickyCount = (pdpSrc.match(/fixed bottom-0 left-0 right-0/g) || []).length;
+  assert.strictEqual(stickyCount, 1, `Expected 1 sticky bottom bar in ProductDetailPage, found ${stickyCount}`);
+  assert.ok(!pdpSrc.includes('Secured Packaging Fee'), 'Stale ₹49 Secured Packaging Fee must be removed');
+  assert.ok(pdpSrc.includes('pb-24 md:pb-6'), 'ProductDetailPage must reserve bottom padding for sticky CTA bar');
+});
+
+runTest('CheckoutPage has aria-busy="true", OTP dialog semantics, and no hash fallback or || 48', () => {
+  const chkSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'pages/CheckoutPage.jsx'), 'utf8');
+  assert.ok(chkSrc.includes('aria-busy="true"'), 'CheckoutPage processing overlay must set aria-busy="true"');
+  assert.ok(chkSrc.includes('role="dialog"'), 'CheckoutPage OTP modal must define role="dialog"');
+  assert.ok(!chkSrc.includes("window.location.hash = '#/cart'"), 'CheckoutPage must not mutate window.location.hash');
+  assert.ok(!chkSrc.includes('coinsEarned || 48'), 'CheckoutPage must not show fallback 48 SuperCoins when 0');
+});
+
+runTest('App.jsx, WishlistPage, and AdminDashboardPage contracts are aligned', () => {
+  const appSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'App.jsx'), 'utf8');
+  assert.ok(appSrc.includes('handleViewCatalog'), 'App.jsx must handle HomePage catalog filters');
+  assert.ok(appSrc.includes('onWishlistSynced={loadWishlistIds}'), 'App.jsx must sync wishlistIds with WishlistPage');
+
+  const adminSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'pages/AdminDashboardPage.jsx'), 'utf8');
+  assert.ok(adminSrc.includes('api.getJdbcSalesSummary'), 'AdminDashboardPage must load real JDBC sales summary');
+  assert.ok(adminSrc.includes('api.updateAdminProductStock'), 'AdminDashboardPage must call admin inventory restock endpoint');
+  assert.ok(!adminSrc.includes('analyticsData7D'), 'Hardcoded analyticsData7D must be removed');
+});
+
+runTest('Unused frontend assets are deleted', () => {
+  const frontendRoot = path.resolve(frontendSrcDir, '..');
+  for (const rel of [
+    'src/assets/hero.png',
+    'src/assets/react.svg',
+    'src/assets/vite.svg',
+    'public/favicon.svg',
+    'public/icons.svg',
+  ]) {
+    assert.ok(!fs.existsSync(path.resolve(frontendRoot, rel)), `Unused asset ${rel} must be deleted`);
+  }
+});
+
+runTest('ConfirmModal renders accessible dialog markup in confirm and prompt modes', () => {
+  const jiti = createJiti(path.resolve(frontendSrcDir, 'App.jsx'), {
+    jsx: true,
+    extensions: ['.js', '.jsx', '.mjs', '.cjs', '.json'],
+    fsCache: false,
+  });
+  const React = jiti('react');
+  const ReactDOMServer = jiti('react-dom/server');
+  const { ConfirmModal } = jiti(path.resolve(frontendSrcDir, 'components/ConfirmModal.jsx'));
+
+  const confirmHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(ConfirmModal, {
+      isOpen: true,
+      title: 'Delete Address',
+      message: 'Remove this address?',
+      mode: 'confirm',
+      variant: 'danger',
+      confirmLabel: 'Delete',
+      onConfirm: () => {},
+      onCancel: () => {},
+    })
+  );
+  assert.ok(confirmHtml.includes('role="dialog"'), 'ConfirmModal must render role="dialog"');
+  assert.ok(confirmHtml.includes('aria-modal="true"'), 'ConfirmModal must render aria-modal="true"');
+  assert.ok(confirmHtml.includes('Delete Address'), 'ConfirmModal must render title');
+
+  const promptHtml = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(ConfirmModal, {
+      isOpen: true,
+      title: 'Restock Units',
+      mode: 'prompt',
+      inputLabel: 'New Stock Quantity',
+      inputType: 'number',
+      initialValue: '25',
+      onConfirm: () => {},
+      onCancel: () => {},
+    })
+  );
+  assert.ok(promptHtml.includes('New Stock Quantity'), 'Prompt ConfirmModal must render input label');
+  assert.ok(promptHtml.includes('type="number"'), 'Prompt ConfirmModal must render numeric input');
+});
+
+runTest('ProductCard SSR renders sibling buttons with zero nested <button> inside role="button"', () => {
+  const jiti = createJiti(path.resolve(frontendSrcDir, 'App.jsx'), {
+    jsx: true,
+    extensions: ['.js', '.jsx', '.mjs', '.cjs', '.json'],
+    fsCache: false,
+  });
+  const React = jiti('react');
+  const ReactDOMServer = jiti('react-dom/server');
+  const { AuthProvider } = jiti(path.resolve(frontendSrcDir, 'context/AuthContext.jsx'));
+  const { CartProvider } = jiti(path.resolve(frontendSrcDir, 'context/CartContext.jsx'));
+  const { ToastProvider } = jiti(path.resolve(frontendSrcDir, 'context/ToastContext.jsx'));
+  const { ProductCard } = jiti(path.resolve(frontendSrcDir, 'components/ProductCard.jsx'));
+
+  const html = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(
+      AuthProvider,
+      null,
+      React.createElement(
+        CartProvider,
+        null,
+        React.createElement(
+          ToastProvider,
+          null,
+          React.createElement(ProductCard, {
+            product: {
+              id: 42,
+              title: 'Sony WH-1000XM5 Headphones',
+              brand: 'Sony',
+              price: 24999,
+              originalPrice: 34990,
+              discountPercentage: 29,
+              rating: 4.8,
+              ratingCount: 312,
+              stock: 10,
+              primaryImage: 'https://example.com/sony.jpg',
+            },
+            onSelectProduct: () => {},
+            onWishlistToggle: () => {},
+            isWishlisted: false,
+          })
+        )
+      )
+    )
+  );
+
+  assert.ok(html.startsWith('<article'), 'ProductCard root must be semantic <article>');
+  assert.ok(!html.includes('role="button"'), 'ProductCard must not wrap buttons in role="button"');
+  const openBtns = (html.match(/<button\b/g) || []).length;
+  const closeBtns = (html.match(/<\/button>/g) || []).length;
+  assert.strictEqual(openBtns, 4, `Expected 4 sibling buttons (wishlist, image, title, add-to-cart), found ${openBtns}`);
+  assert.strictEqual(closeBtns, 4, `Expected 4 closing </button> tags, found ${closeBtns}`);
+  assert.ok(!/<button\b[^>]*>(?:(?!<\/button>).)*<button\b/s.test(html), 'No <button> may be nested inside another <button>');
+});
+
+runTest('CatalogPage mobile drawer attaches document keydown listener and manages focus', () => {
+  const catSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'pages/CatalogPage.jsx'), 'utf8');
+  assert.ok(
+    catSrc.includes("document.addEventListener('keydown', handleKeyDown)"),
+    'CatalogPage mobile drawer must attach keydown listener on document'
+  );
+  assert.ok(
+    catSrc.includes('mobileFilterCloseBtnRef.current?.focus()'),
+    'CatalogPage must move initial focus inside mobile filter drawer on open'
+  );
+  assert.ok(
+    catSrc.includes('restoreFocusIfConnected(prevFocusRef)'),
+    'CatalogPage must restore focus to connected trigger element on close'
+  );
+});
+
+runTest('All 7 CheckoutPage payment inputs have aria-invalid and aria-describedby, stepper uses bg-sk-muted, and failure modal handles Escape/focus', () => {
+  const chkSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'pages/CheckoutPage.jsx'), 'utf8');
+  const paymentInputIds = [
+    'checkout-upi-id',
+    'checkout-card-holder',
+    'checkout-card-number',
+    'checkout-card-expiry',
+    'checkout-card-cvv',
+    'checkout-otp-input',
+    'checkout-cod-captcha',
+  ];
+
+  for (const inputId of paymentInputIds) {
+    const idToken = `id="${inputId}"`;
+    const idIdx = chkSrc.indexOf(idToken);
+    assert.ok(idIdx !== -1, `CheckoutPage must contain input with ${idToken}`);
+    const endIdx = chkSrc.indexOf('/>', idIdx);
+    assert.ok(endIdx !== -1, `Input ${inputId} must have self-closing />`);
+    const inputSnippet = chkSrc.slice(idIdx, endIdx + 2);
+    assert.ok(inputSnippet.includes('aria-invalid='), `${inputId} must wire aria-invalid`);
+    assert.ok(inputSnippet.includes('aria-describedby='), `${inputId} must wire aria-describedby`);
+  }
+
+  assert.ok(!chkSrc.includes('bg-gray-400'), 'CheckoutPage stepper must not use low-contrast bg-gray-400');
+  assert.ok(chkSrc.includes('bg-sk-muted'), 'CheckoutPage inactive stepper circles must use bg-sk-muted');
+  assert.ok(chkSrc.includes('ref={failureModalRef}'), 'Payment failure alertdialog must attach failureModalRef');
+  assert.ok(chkSrc.includes('ref={failureRetryBtnRef}'), 'Payment failure alertdialog must focus retry button on open');
+  assert.ok(chkSrc.includes('restoreFocusIfConnected(failurePrevFocusRef)'), 'Payment failure alertdialog must restore focus on close');
+});
+
+runTest('AdminDashboardPage decouples analyticsTopLimit from loadAdminData and guards analyticsError KPI cards', () => {
+  const adminSrc = fs.readFileSync(path.resolve(frontendSrcDir, 'pages/AdminDashboardPage.jsx'), 'utf8');
+  const loadStart = adminSrc.indexOf('const loadAdminData = React.useCallback(');
+  const loadEnd = adminSrc.indexOf('useEffect(() => {\r\n    loadAdminData();') !== -1
+    ? adminSrc.indexOf('useEffect(() => {\r\n    loadAdminData();')
+    : adminSrc.indexOf('useEffect(() => {\n    loadAdminData();');
+  assert.ok(loadStart !== -1 && loadEnd !== -1 && loadEnd > loadStart, 'loadAdminData block must exist');
+  const loadAdminBlock = adminSrc.slice(loadStart, loadEnd);
+  assert.ok(
+    !loadAdminBlock.includes('analyticsTopLimit,'),
+    'loadAdminData dependency array must NOT depend on analyticsTopLimit'
+  );
+  assert.ok(
+    adminSrc.includes('handleChangeAnalyticsLimit'),
+    'AdminDashboardPage must update analytics limit via handleChangeAnalyticsLimit'
+  );
+  assert.ok(
+    adminSrc.includes('analyticsError ? null :'),
+    'AdminDashboardPage must hide zeroed KPI cards when analyticsError is present'
+  );
+  assert.ok(
+    adminSrc.includes('salesReport?.queryExecutionTimeMs != null'),
+    'AdminDashboardPage must guard queryExecutionTimeMs with != null'
+  );
 });
 
 // ============================================================================

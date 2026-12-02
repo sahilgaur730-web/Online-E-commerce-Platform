@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { ProductCard } from '../components/ProductCard';
 import { api } from '../api/client';
 import {
@@ -9,6 +9,7 @@ import {
   filterFallbackProducts,
 } from '../data/fallbackProducts';
 import { Filter, Star, X, RotateCcw, SlidersHorizontal } from 'lucide-react';
+import { restoreFocusIfConnected, trapFocusInContainer } from '../utils/focusTrap';
 
 export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, onWishlistToggle, wishlistIds = [] }) {
   const [products, setProducts] = useState([]);
@@ -26,6 +27,9 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
   const [sortBy, setSortBy] = useState('popularity');
   const [sortDir, setSortDir] = useState('desc');
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
+  const mobileFilterDrawerRef = useRef(null);
+  const mobileFilterCloseBtnRef = useRef(null);
+  const prevFocusRef = useRef(null);
 
   // Available brands list
   const [availableBrands, setAvailableBrands] = useState([]);
@@ -131,6 +135,28 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
     fetchFilteredProducts();
   }, [fetchFilteredProducts]);
 
+  useEffect(() => {
+    if (mobileFiltersOpen) {
+      prevFocusRef.current = document.activeElement;
+      const timer = setTimeout(() => {
+        mobileFilterCloseBtnRef.current?.focus();
+      }, 0);
+      const handleKeyDown = (e) => {
+        if (e.key === 'Escape') {
+          setMobileFiltersOpen(false);
+        } else if (e.key === 'Tab') {
+          trapFocusInContainer(e, mobileFilterDrawerRef.current);
+        }
+      };
+      document.addEventListener('keydown', handleKeyDown);
+      return () => {
+        clearTimeout(timer);
+        document.removeEventListener('keydown', handleKeyDown);
+      };
+    }
+    restoreFocusIfConnected(prevFocusRef);
+  }, [mobileFiltersOpen]);
+
   const handleClearFilters = () => {
     setSelectedCategory('');
     setSelectedBrand('');
@@ -204,7 +230,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
           )}
           {minRating && (
             <span className="inline-flex items-center gap-1 text-[11px] bg-gray-100 px-2 py-0.5 rounded text-gray-700">
-              <span className="flex items-center gap-0.5">{minRating}<Star className="w-2.5 h-2.5 fill-current text-amber-500 inline" /> & above</span>
+              <span className="flex items-center gap-0.5">{minRating}<Star className="w-2.5 h-2.5 fill-current text-amber-700 inline" /> & above</span>
               <X className="w-3 h-3 cursor-pointer" onClick={() => setMinRating('')} />
             </span>
           )}
@@ -297,7 +323,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
               />
               <span className="flex items-center gap-1 font-medium">
                 <span>{r}</span>
-                <Star className="w-3 h-3 fill-current text-amber-500 inline" />
+                <Star className="w-3 h-3 fill-current text-amber-700 inline" />
                 <span>& above</span>
               </span>
             </label>
@@ -362,7 +388,13 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
 
       {/* Mobile Slide-over Filter Drawer (< 768px) */}
       {mobileFiltersOpen && (
-        <div className="fixed inset-0 z-50 md:hidden flex">
+        <div
+          ref={mobileFilterDrawerRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Product filters"
+          className="fixed inset-0 z-50 md:hidden flex"
+        >
           {/* Backdrop */}
           <div
             className="fixed inset-0 bg-black/50 backdrop-blur-xs transition-opacity"
@@ -383,6 +415,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
                 )}
               </div>
               <button
+                ref={mobileFilterCloseBtnRef}
                 type="button"
                 onClick={() => setMobileFiltersOpen(false)}
                 className="p-1 hover:text-amber-300 rounded transition cursor-pointer"
@@ -423,7 +456,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
         </aside>
 
         {/* Right Product Grid & Sorting Area */}
-        <div className="flex-1 bg-white rounded-xs p-4 shadow-xs border border-gray-200 w-full">
+        <div className="flex-1 min-w-0 bg-white rounded-xs p-4 shadow-xs border border-gray-200 w-full">
           {/* Header & Sorting Tabs */}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-gray-200 gap-3">
             <div>
@@ -469,7 +502,7 @@ export function CatalogPage({ initialCategory, initialKeyword, onSelectProduct, 
             </div>
           ) : products.length === 0 ? (
             <div className="py-20 text-center">
-              <div className="text-gray-400 mb-3 text-lg font-semibold">No products found</div>
+              <div className="text-sk-muted mb-3 text-lg font-semibold">No products found</div>
               <p className="text-xs text-gray-500 max-w-sm mx-auto mb-4">
                 Try checking your spelling or use more general terms, or reset applied filters.
               </p>

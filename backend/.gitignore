@@ -6,12 +6,18 @@ build/
 !**/src/main/**/target/
 !**/src/test/**/target/
 
-# Environment files
+# Environment & local credential files
 .env
 .env.*
 *.env
 .env.local
 !.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*credentials*.json
+secrets.*
 
 ### STS / Eclipse ###
 .apt_generated

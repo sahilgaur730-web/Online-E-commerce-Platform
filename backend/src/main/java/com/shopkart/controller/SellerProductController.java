@@ -3,6 +3,7 @@ package com.shopkart.controller;
 import com.shopkart.common.ApiResponse;
 import com.shopkart.dto.ProductCreateRequest;
 import com.shopkart.dto.ProductDto;
+import com.shopkart.dto.UpdateStockRequest;
 import com.shopkart.model.Role;
 import com.shopkart.security.UserPrincipal;
 import com.shopkart.service.ProductService;
@@ -10,10 +11,16 @@ import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.*;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
-import java.util.Map;
 
 /**
  * REST controller for vendor catalog management, product listings, updates, and stock controls.
@@ -97,18 +104,18 @@ public class SellerProductController {
      * Updates available inventory stock quantity for a seller's product.
      *
      * @param id product primary key ID
-     * @param body map containing "stock" integer
+     * @param request typed request containing non-negative stock quantity
      * @param principal authenticated user principal
      * @return response entity containing updated {@link ProductDto}
      */
     @PutMapping("/{id}/stock")
     public ResponseEntity<ApiResponse<ProductDto>> updateStock(
             @PathVariable Long id,
-            @RequestBody Map<String, Integer> body,
+            @Valid @RequestBody UpdateStockRequest request,
             @AuthenticationPrincipal UserPrincipal principal) {
-        int newStock = body != null && body.containsKey("stock") ? body.get("stock") : 0;
         boolean isAdmin = principal.getRole() == Role.ADMIN;
-        ProductDto updated = productService.updateProductStock(id, newStock, principal.getId(), principal.getEmail(), isAdmin);
+        ProductDto updated = productService.updateProductStock(
+                id, request.getStock(), principal.getId(), principal.getEmail(), isAdmin);
         return ResponseEntity.ok(ApiResponse.ok("Stock updated successfully", updated));
     }
 }

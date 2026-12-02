@@ -18,6 +18,10 @@ import org.springframework.data.redis.serializer.StringRedisSerializer;
 
 import java.time.Duration;
 
+/**
+ * Spring Cache and Redis configuration providing TTL-bounded distributed caching in production
+ * and graceful database fallback via {@link CacheErrorHandler} on cache failures.
+ */
 @Configuration
 @EnableCaching
 public class CacheConfig implements CachingConfigurer {

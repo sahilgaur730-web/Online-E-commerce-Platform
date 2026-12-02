@@ -1,27 +1,50 @@
 package com.shopkart;
 
 import com.shopkart.exception.BadRequestException;
-import com.shopkart.dto.*;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
-import com.shopkart.service.*;
+import com.shopkart.dto.AddToCartRequest;
+import com.shopkart.dto.CreateOrderRequest;
+import com.shopkart.dto.OrderDto;
+import com.shopkart.dto.PaymentIntentRequest;
+import com.shopkart.dto.PaymentResponse;
+import com.shopkart.dto.PaymentVerificationRequest;
+import com.shopkart.dto.ProductDto;
+import com.shopkart.dto.SubOrderDto;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.SubOrder;
+import com.shopkart.entity.User;
+import com.shopkart.model.OrderStatus;
+import com.shopkart.model.PaymentStatus;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.SubOrderRepository;
+import com.shopkart.repository.UserRepository;
+import com.shopkart.service.CartService;
+import com.shopkart.service.FileUploadService;
+import com.shopkart.service.OrderService;
+import com.shopkart.service.PaymentService;
+import com.shopkart.service.ProductService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
-import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest
 @ActiveProfiles("test")
@@ -101,7 +124,7 @@ public class MultiSellerAndEnhancementsTests {
         assertNotEquals(pkgSeller1.getTrackingNumber(), pkgSeller2.getTrackingNumber());
 
         // Seller 2 cannot update Seller 1's package
-        assertThrows(BadRequestException.class, () -> {
+        assertThrows(AccessDeniedException.class, () -> {
             orderService.updateSubOrderStatus(pkgSeller1.getId(), OrderStatus.CONFIRMED, "Trying cross-seller update", seller2.getEmail());
         });
 
@@ -129,7 +152,9 @@ public class MultiSellerAndEnhancementsTests {
             StringBuilder hex = new StringBuilder();
             for (byte b : hash) {
                 String h = Integer.toHexString(0xff & b);
-                if (h.length() == 1) hex.append('0');
+                if (h.length() == 1) {
+                    hex.append('0');
+                }
                 hex.append(h);
             }
             return hex.toString();
@@ -261,11 +286,12 @@ public class MultiSellerAndEnhancementsTests {
     @Test
     @DisplayName("Physical Product Image Upload Service with extension validation")
     void testPhysicalImageUpload() {
+        byte[] validPngHeader = new byte[]{(byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D};
         MockMultipartFile file = new MockMultipartFile(
                 "file",
                 "test-product.png",
                 "image/png",
-                "fake-png-binary-stream-data".getBytes()
+                validPngHeader
         );
 
         Map<String, Object> result = fileUploadService.uploadFile(file, "seller@shopkart.com");
@@ -274,6 +300,17 @@ public class MultiSellerAndEnhancementsTests {
         String imageUrl = (String) result.get("imageUrl");
         assertTrue(imageUrl.startsWith("/uploads/"));
         assertTrue(imageUrl.endsWith(".png"));
+
+        // Reject spoofed MIME type (image/png header with non-image magic bytes)
+        MockMultipartFile spoofedPng = new MockMultipartFile(
+                "file",
+                "spoofed.png",
+                "image/png",
+                "fake-png-binary-stream-data".getBytes()
+        );
+        assertThrows(BadRequestException.class, () -> {
+            fileUploadService.uploadFile(spoofedPng, "seller@shopkart.com");
+        });
 
         // Reject non-image file
         MockMultipartFile badFile = new MockMultipartFile(

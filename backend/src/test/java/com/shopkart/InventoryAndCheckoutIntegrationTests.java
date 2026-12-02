@@ -5,9 +5,18 @@ import com.shopkart.dto.AddToCartRequest;
 import com.shopkart.dto.CartSummaryDto;
 import com.shopkart.dto.CreateOrderRequest;
 import com.shopkart.dto.OrderDto;
-import com.shopkart.entity.*;
-import com.shopkart.model.*;
-import com.shopkart.repository.*;
+import com.shopkart.entity.Address;
+import com.shopkart.entity.Category;
+import com.shopkart.entity.Product;
+import com.shopkart.entity.User;
+import com.shopkart.model.OrderStatus;
+import com.shopkart.model.PaymentStatus;
+import com.shopkart.model.Role;
+import com.shopkart.repository.AddressRepository;
+import com.shopkart.repository.CategoryRepository;
+import com.shopkart.repository.OrderRepository;
+import com.shopkart.repository.ProductRepository;
+import com.shopkart.repository.UserRepository;
 import com.shopkart.service.CartService;
 import com.shopkart.service.InventoryService;
 import com.shopkart.service.OrderService;
@@ -28,7 +37,10 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -230,32 +242,32 @@ public class InventoryAndCheckoutIntegrationTests {
     }
 
     @Test
-    @DisplayName("Test 4: Cart calculation & delivery fee business logic (< â‚¹500 adds â‚¹40; >= â‚¹500 free delivery)")
+    @DisplayName("Test 4: Cart calculation & delivery fee business logic (< Rs. 500 adds Rs. 40; >= Rs. 500 free delivery)")
     void testCartCalculationAndDeliveryFeeBusinessLogic() {
         Product pSub300 = createProduct("Product 200 " + System.currentTimeMillis(), new BigDecimal("200.00"), new BigDecimal("250.00"), 20, seller);
         Product pSub350 = createProduct("Product 350 " + System.currentTimeMillis(), new BigDecimal("350.00"), new BigDecimal("400.00"), 20, seller);
         Product pExact500 = createProduct("Product 500 " + System.currentTimeMillis(), new BigDecimal("500.00"), new BigDecimal("500.00"), 20, seller);
 
-        // Case A: Subtotal < â‚¹500 (â‚¹200) -> deliveryFee = â‚¹40, finalTotal = â‚¹240
+        // Case A: Subtotal < Rs. 500 (Rs. 200) -> deliveryFee = Rs. 40, finalTotal = Rs. 240
         cartService.clearCart(buyer.getId());
         cartService.addToCart(buyer.getId(), new AddToCartRequest(pSub300.getId(), 1));
         CartSummaryDto summaryUnder500 = cartService.getCartSummary(buyer.getId());
-        assertEquals(0, new BigDecimal("40").compareTo(summaryUnder500.getDeliveryFee()), "Delivery fee must be â‚¹40 when subtotal < 500");
+        assertEquals(0, new BigDecimal("40").compareTo(summaryUnder500.getDeliveryFee()), "Delivery fee must be Rs. 40 when subtotal < 500");
         assertEquals(0, new BigDecimal("240.00").compareTo(summaryUnder500.getFinalTotal()), "Final total must be 200 + 40 = 240");
         assertEquals(0, new BigDecimal("50.00").compareTo(summaryUnder500.getDiscountTotal()), "Savings discount must be 250 - 200 = 50");
 
-        // Case B: Subtotal >= â‚¹500 (â‚¹200 + â‚¹350 = â‚¹550) -> deliveryFee = â‚¹0, finalTotal = â‚¹550
+        // Case B: Subtotal >= Rs. 500 (Rs. 200 + Rs. 350 = Rs. 550) -> deliveryFee = Rs. 0, finalTotal = Rs. 550
         cartService.addToCart(buyer.getId(), new AddToCartRequest(pSub350.getId(), 1));
         CartSummaryDto summaryOver500 = cartService.getCartSummary(buyer.getId());
-        assertEquals(0, BigDecimal.ZERO.compareTo(summaryOver500.getDeliveryFee()), "Delivery fee must be â‚¹0 when subtotal >= 500");
-        assertEquals(0, new BigDecimal("550.00").compareTo(summaryOver500.getFinalTotal()), "Final total must be â‚¹550 with free delivery");
+        assertEquals(0, BigDecimal.ZERO.compareTo(summaryOver500.getDeliveryFee()), "Delivery fee must be Rs. 0 when subtotal >= 500");
+        assertEquals(0, new BigDecimal("550.00").compareTo(summaryOver500.getFinalTotal()), "Final total must be Rs. 550 with free delivery");
 
-        // Case C: Exact boundary threshold â‚¹500 -> deliveryFee = â‚¹0
+        // Case C: Exact boundary threshold Rs. 500 -> deliveryFee = Rs. 0
         cartService.clearCart(buyer.getId());
         cartService.addToCart(buyer.getId(), new AddToCartRequest(pExact500.getId(), 1));
         CartSummaryDto summaryExact500 = cartService.getCartSummary(buyer.getId());
-        assertEquals(0, BigDecimal.ZERO.compareTo(summaryExact500.getDeliveryFee()), "Delivery fee must be â‚¹0 at exactly â‚¹500");
-        assertEquals(0, new BigDecimal("500.00").compareTo(summaryExact500.getFinalTotal()), "Final total must be â‚¹500.00");
+        assertEquals(0, BigDecimal.ZERO.compareTo(summaryExact500.getDeliveryFee()), "Delivery fee must be Rs. 0 at exactly Rs. 500");
+        assertEquals(0, new BigDecimal("500.00").compareTo(summaryExact500.getFinalTotal()), "Final total must be Rs. 500.00");
     }
 
     @Test
@@ -403,7 +415,7 @@ public class InventoryAndCheckoutIntegrationTests {
         String buyerToken = jwtUtils.generateToken(UserPrincipal.create(buyer));
         cartService.clearCart(buyer.getId());
 
-        // Product 1: Selling â‚¹400 (Orig â‚¹500), Qty 2 -> Subtotal â‚¹800, Orig â‚¹1000
+        // Product 1: Selling Rs. 400 (Orig Rs. 500), Qty 2 -> Subtotal Rs. 800, Orig Rs. 1000
         Product p1 = createProduct("Tax Item 1 " + System.currentTimeMillis(), new BigDecimal("400.00"), new BigDecimal("500.00"), 10, seller);
         cartService.addToCart(buyer.getId(), new AddToCartRequest(p1.getId(), 2));
 
@@ -426,6 +438,6 @@ public class InventoryAndCheckoutIntegrationTests {
         BigDecimal finalAmount = new BigDecimal("800.00");
         BigDecimal expectedGst = finalAmount.multiply(new BigDecimal("18"))
                 .divide(new BigDecimal("118"), 2, java.math.RoundingMode.HALF_UP);
-        assertEquals(new BigDecimal("122.03"), expectedGst, "Inclusive 18% GST on â‚¹800 final amount must equal â‚¹122.03");
+        assertEquals(new BigDecimal("122.03"), expectedGst, "Inclusive 18% GST on Rs. 800 final amount must equal Rs. 122.03");
     }
 }
