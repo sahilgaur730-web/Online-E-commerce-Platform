@@ -30,6 +30,9 @@ secrets.*
 *.log
 *.sqlite
 *.db
+*.mv.db
+*.trace.db
+/data/
 uploads/
 
 # OS & Editor
