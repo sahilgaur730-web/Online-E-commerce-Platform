@@ -583,8 +583,7 @@ console.log(`FAILED:      ${failedTests}`);
 console.log('======================================================================');
 
 if (failedTests > 0) {
-  process.exit(1);
+  throw new Error(`${failedTests} empirical verification check(s) failed`);
 } else {
   console.log('ALL EMPIRICAL CHALLENGER TESTS PASSED SUCCESSFULLY!');
-  process.exit(0);
 }
