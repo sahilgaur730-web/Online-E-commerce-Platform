@@ -600,6 +600,7 @@ function findElements(node, predicate, acc = []) {
 
 const { doc, win, localStorageMock, MinimalEvent } = createMinimalDomEnvironment();
 const prevLocalStorageDesc = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+const prevNavigatorDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
 const prevGlobals = {
   window: globalThis.window,
   document: globalThis.document,
@@ -617,6 +618,11 @@ globalThis.window = win;
 globalThis.document = doc;
 Object.defineProperty(globalThis, 'localStorage', {
   value: localStorageMock,
+  configurable: true,
+  writable: true,
+});
+Object.defineProperty(globalThis, 'navigator', {
+  value: win.navigator,
   configurable: true,
   writable: true,
 });
@@ -890,6 +896,11 @@ try {
   globalThis.document = prevGlobals.document;
   if (prevLocalStorageDesc) {
     Object.defineProperty(globalThis, 'localStorage', prevLocalStorageDesc);
+  }
+  if (prevNavigatorDesc) {
+    Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc);
+  } else {
+    delete globalThis.navigator;
   }
   globalThis.HTMLElement = prevGlobals.HTMLElement;
   globalThis.SVGElement = prevGlobals.SVGElement;
