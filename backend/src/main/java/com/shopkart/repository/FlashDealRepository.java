@@ -24,6 +24,12 @@ public interface FlashDealRepository extends JpaRepository<FlashDeal, Long> {
     @Query("SELECT fd FROM FlashDeal fd WHERE fd.active = true AND fd.startTime <= :now AND fd.endTime > :now ORDER BY fd.endTime ASC")
     List<FlashDeal> findActiveDeals(@Param("now") Instant now);
 
+    @EntityGraph(attributePaths = {"product"})
+    @Query("SELECT fd FROM FlashDeal fd WHERE fd.product.id = :productId "
+            + "AND fd.startTime <= :now AND fd.endTime > :now "
+            + "AND (fd.active = true OR fd.soldCount >= fd.stockLimit)")
+    List<FlashDeal> findActiveOrExhaustedDealsForProduct(@Param("productId") Long productId, @Param("now") Instant now);
+
     @EntityGraph(attributePaths = {"product", "product.category", "product.images"})
     List<FlashDeal> findAllByOrderByCreatedAtDesc();
 

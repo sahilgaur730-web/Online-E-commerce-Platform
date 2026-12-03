@@ -182,22 +182,20 @@ public class FlashDealService {
             return;
         }
         Instant now = Instant.now();
-        List<FlashDeal> activeDeals = flashDealRepository.findActiveDeals(now);
+        List<FlashDeal> activeDeals = flashDealRepository.findActiveOrExhaustedDealsForProduct(productId, now);
         for (FlashDeal deal : activeDeals) {
-            if (deal.getProduct().getId().equals(productId)) {
-                int newSold = deal.getSoldCount() + quantity;
-                if (newSold > deal.getStockLimit()) {
-                    int remaining = Math.max(0, deal.getStockLimit() - deal.getSoldCount());
-                    throw new BadRequestException("Flash deal stock limit exceeded for '"
-                            + deal.getProduct().getTitle() + "'. Requested: " + quantity
-                            + ", Remaining deal stock: " + remaining);
-                }
-                deal.setSoldCount(newSold);
-                if (newSold >= deal.getStockLimit()) {
-                    deal.setActive(false);
-                }
-                flashDealRepository.save(deal);
+            int newSold = deal.getSoldCount() + quantity;
+            if (newSold > deal.getStockLimit()) {
+                int remaining = Math.max(0, deal.getStockLimit() - deal.getSoldCount());
+                throw new BadRequestException("Flash deal stock limit exceeded for '"
+                        + deal.getProduct().getTitle() + "'. Requested: " + quantity
+                        + ", Remaining deal stock: " + remaining);
             }
+            deal.setSoldCount(newSold);
+            if (newSold >= deal.getStockLimit()) {
+                deal.setActive(false);
+            }
+            flashDealRepository.saveAndFlush(deal);
         }
     }
 

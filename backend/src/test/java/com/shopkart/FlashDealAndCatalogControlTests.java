@@ -5,6 +5,7 @@ import com.shopkart.dto.FlashDealCreateRequest;
 import com.shopkart.dto.FlashDealDto;
 import com.shopkart.dto.ProductDto;
 import com.shopkart.entity.Product;
+import com.shopkart.exception.BadRequestException;
 import com.shopkart.repository.ProductRepository;
 import com.shopkart.service.FlashDealService;
 import com.shopkart.service.ProductService;
@@ -143,6 +144,11 @@ public class FlashDealAndCatalogControlTests {
         assertEquals(5, exhausted.getSoldCount());
         assertEquals(0, exhausted.getRemainingStock());
         assertTrue(exhausted.isExpired(), "Deal must expire when soldCount reaches stockLimit");
+
+        // Subsequent purchase attempt within active time window after exhaustion must still be rejected
+        assertThrows(BadRequestException.class,
+                () -> flashDealService.recordPurchase(p.getId(), 1),
+                "Exhausted in-window flash deal must reject additional purchases even after active=false");
     }
 
     @Test
