@@ -8,21 +8,27 @@ import jakarta.validation.constraints.Size;
 public class RegisterRequest {
 
     @NotBlank(message = "Name is required")
+    @Size(max = 255, message = "Name must not exceed 255 characters")
     private String name;
 
     @NotBlank(message = "Email is required")
     @Email(message = "Invalid email format")
+    @Size(max = 255, message = "Email must not exceed 255 characters")
     private String email;
 
     @NotBlank(message = "Password is required")
-    @Size(min = 6, message = "Password must be at least 6 characters")
+    @Size(min = 6, max = 128, message = "Password must be at least 6 characters")
     private String password;
 
+    @Size(max = 20, message = "Phone number must not exceed 20 characters")
     private String phone;
 
     private Role role = Role.BUYER;
 
+    @Size(max = 255, message = "Store name must not exceed 255 characters")
     private String storeName;
+
+    @Size(max = 1000, message = "Store description must not exceed 1000 characters")
     private String storeDescription;
 
     public RegisterRequest() {
@@ -33,7 +39,7 @@ public class RegisterRequest {
     }
 
     public void setName(String name) {
-        this.name = name;
+        this.name = (name != null) ? name.trim() : null;
     }
 
     public String getEmail() {
@@ -41,7 +47,7 @@ public class RegisterRequest {
     }
 
     public void setEmail(String email) {
-        this.email = email;
+        this.email = (email != null) ? email.trim().toLowerCase() : null;
     }
 
     public String getPassword() {
@@ -57,7 +63,7 @@ public class RegisterRequest {
     }
 
     public void setPhone(String phone) {
-        this.phone = phone;
+        this.phone = (phone != null) ? phone.trim() : null;
     }
 
     public Role getRole() {
@@ -74,7 +80,7 @@ public class RegisterRequest {
     }
 
     public void setStoreName(String storeName) {
-        this.storeName = storeName;
+        this.storeName = (storeName != null) ? storeName.trim() : null;
     }
 
     public String getStoreDescription() {
@@ -82,6 +88,6 @@ public class RegisterRequest {
     }
 
     public void setStoreDescription(String storeDescription) {
-        this.storeDescription = storeDescription;
+        this.storeDescription = (storeDescription != null) ? storeDescription.trim() : null;
     }
 }

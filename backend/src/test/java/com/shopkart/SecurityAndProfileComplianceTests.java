@@ -399,6 +399,7 @@ public class SecurityAndProfileComplianceTests {
     @AutoConfigureMockMvc
     @ActiveProfiles("dev")
     @TestPropertySource(properties = {
+            "spring.datasource.url=jdbc:h2:mem:devtestdb;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE;MODE=PostgreSQL",
             "jwt.secret=9a3f2c4e6b8a1d0f5e7c2b4a6d8f0e1c3b5a7d9e1f3a5c7b9d1e3f5a7b9c1d3e",
             "jwt.expirationMs=86400000"
     })

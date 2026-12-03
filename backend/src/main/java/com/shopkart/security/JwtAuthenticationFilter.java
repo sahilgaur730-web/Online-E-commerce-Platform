@@ -6,6 +6,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.HttpMethod;
 import org.springframework.lang.NonNull;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,6 +21,8 @@ import java.io.IOException;
 /**
  * Stateless servlet filter authenticating incoming requests via {@code Authorization: Bearer <JWT>} headers.
  * <p>
+ * Skips public authentication endpoints ({@code /api/auth/login}, {@code /api/auth/register}) and CORS
+ * {@code OPTIONS} preflight requests so stale client tokens cannot interfere with fresh authentication.
  * Rejects tokens belonging to deactivated accounts with HTTP 403 and populates {@link SecurityContextHolder}
  * for valid active users.
  * </p>
@@ -35,6 +38,26 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     public JwtAuthenticationFilter(JwtUtils jwtUtils, UserDetailsServiceImpl userDetailsService) {
         this.jwtUtils = jwtUtils;
         this.userDetailsService = userDetailsService;
+    }
+
+    @Override
+    protected boolean shouldNotFilter(@NonNull HttpServletRequest request) {
+        if (HttpMethod.OPTIONS.matches(request.getMethod())) {
+            return true;
+        }
+        if (!HttpMethod.POST.matches(request.getMethod())) {
+            return false;
+        }
+        String path = resolveRequestPath(request);
+        return "/api/auth/login".equals(path) || "/api/auth/register".equals(path);
+    }
+
+    private static String resolveRequestPath(HttpServletRequest request) {
+        String servletPath = request.getServletPath();
+        if (servletPath != null && !servletPath.isEmpty()) {
+            return servletPath;
+        }
+        return request.getRequestURI();
     }
 
     @Override

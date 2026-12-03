@@ -49,20 +49,31 @@ public class AuthService {
         if (request.getRole() == Role.ADMIN) {
             throw new BadRequestException("Registration as ADMIN is not permitted");
         }
-        if (userRepository.existsByEmail(request.getEmail())) {
-            throw new BadRequestException("Email is already registered: " + request.getEmail());
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            throw new BadRequestException("Email is already registered: " + normalizedEmail);
         }
 
         User user = new User();
-        user.setName(request.getName());
-        user.setEmail(request.getEmail().toLowerCase().trim());
+        user.setName(request.getName().trim());
+        user.setEmail(normalizedEmail);
         user.setPassword(passwordEncoder.encode(request.getPassword()));
-        user.setPhone(request.getPhone());
+        String trimmedPhone = request.getPhone() != null ? request.getPhone().trim() : null;
+        user.setPhone(trimmedPhone != null && !trimmedPhone.isEmpty() ? trimmedPhone : null);
         user.setRole(request.getRole() == Role.SELLER ? Role.SELLER : Role.BUYER);
 
         if (user.getRole() == Role.SELLER) {
-            user.setStoreName(request.getStoreName() != null ? request.getStoreName() : request.getName() + "'s Store");
-            user.setStoreDescription(request.getStoreDescription());
+            String trimmedStoreName = request.getStoreName() != null ? request.getStoreName().trim() : null;
+            String defaultStoreName = user.getName() + "'s Store";
+            if (defaultStoreName.length() > 255) {
+                defaultStoreName = defaultStoreName.substring(0, 255);
+            }
+            user.setStoreName(trimmedStoreName != null && !trimmedStoreName.isEmpty()
+                    ? trimmedStoreName
+                    : defaultStoreName);
+            user.setStoreDescription(request.getStoreDescription() != null
+                    ? request.getStoreDescription().trim()
+                    : null);
         }
 
         user = userRepository.save(user);
@@ -76,9 +87,10 @@ public class AuthService {
     }
 
     public AuthResponse login(LoginRequest request) {
+        String normalizedEmail = request.getEmail().trim().toLowerCase();
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(
-                        request.getEmail().toLowerCase().trim(),
+                        normalizedEmail,
                         request.getPassword()
                 )
         );
