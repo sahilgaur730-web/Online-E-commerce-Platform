@@ -896,6 +896,8 @@ try {
   globalThis.document = prevGlobals.document;
   if (prevLocalStorageDesc) {
     Object.defineProperty(globalThis, 'localStorage', prevLocalStorageDesc);
+  } else {
+    delete globalThis.localStorage;
   }
   if (prevNavigatorDesc) {
     Object.defineProperty(globalThis, 'navigator', prevNavigatorDesc);
