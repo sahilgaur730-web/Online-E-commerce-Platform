@@ -177,7 +177,7 @@ E-COMM/
         ├── components/                        # Navbar, Footer, HeroCarousel, CategoryBar, ProductCard, StoryHighlights, ConfirmModal, LoginModal, etc.
         ├── pages/                             # HomePage, CatalogPage, ProductDetailPage, CartPage, CheckoutPage, OrdersPage, OrderDetailPage, WishlistPage, ProfilePage, SellerPortalPage, AdminDashboardPage
         ├── utils/                             # focusTrap.js, imageFallback.js
-        └── test/                              # 5 Node test suites (CheckoutChallenge, CheckoutRenderChallenge, HeroCarouselImages, M3EmpiricalVerification, StoryHighlightsDirectNav)
+        └── test/                              # 6 Node test suites (CheckoutChallenge, CheckoutRenderChallenge, HeroCarouselImages, LoginModalVerification, M3EmpiricalVerification, StoryHighlightsDirectNav)
 ```
 
 ---
@@ -610,35 +610,31 @@ docker compose up -d --build
 | **Phase 2: Build Tooling & Cleanup** | Replaced vendored Maven with official Maven Wrapper 3.3.4 (Maven 3.9.16), standardized layout, added Maven Enforcer + Checkstyle (`failsOnError=true`) + Failsafe + JaCoCo `0.8.16`, cleaned unused assets and `HELP.md`. | **PASS** |
 | **Phase 3: Modularity & DB Integrity** | Split `OrderService` into `OrderPricingService`, `OrderFulfillmentService`, `OrderMapper`; extracted `ProductMapper` & `AnalyticsService`; enforced `FetchType.LAZY` + `@EntityGraph`, `open-in-view=false`, Flyway `V1`–`V4`, SLF4J/Logback (`logback-spring.xml`), and Javadocs. | **PASS** |
 | **Phase 4: Automated Testing** | **18 backend test classes (137 JUnit 5 tests)** covering checkout, payment HMAC/webhooks/idempotency, inventory & flash-deal `@Version` concurrency, all 15 controllers, RBAC `401`/`403`, `404`/`405` error handling, `prod` profile lockdown, JDBC analytics, and `CacheErrorHandler`. | **137/137 PASS** |
-| **Phase 5: CI/CD, Coverage & UI/UX** | Configured `.github/workflows/ci.yml`, JaCoCo coverage (`target/site/jacoco/index.html`), OxLint (`0` errors/warnings), 5 frontend `.mjs` suites, responsive Tailwind v4 tokens, and `e2e/run-e2e.mjs`. | **PASS** |
+| **Phase 5: CI/CD, Coverage & UI/UX** | Configured `.github/workflows/ci.yml`, JaCoCo coverage (`target/site/jacoco/index.html`), OxLint (`0` errors/warnings), 6 frontend `.mjs` suites, responsive Tailwind v4 tokens, and `e2e/run-e2e.mjs`. | **PASS** |
 | **Phase 6: Documentation** | Synchronized `README.md`, `docs/ARCHITECTURE.md` (18-entity ER diagram), `CONTRIBUTING.md`, `frontend/README.md`, and `.env.example`. | **PASS** |
 
 ---
 
 ## 🖼 UI/UX Screenshots
 
-> Drop final captured screenshots into `docs/screenshots/` and link them below before final submission.
-
-| Desktop Storefront (`1280px+`) | Responsive Mobile (`375px`) & Tablet (`768px`) |
+| Desktop Storefront (`1280px+`) | Responsive Mobile (`375px`) |
 |---|---|
-| `<!-- Placeholder: ![Desktop Storefront](docs/screenshots/desktop-home.png) -->`<br>*[Insert Desktop Home & Catalog Screenshot]* | `<!-- Placeholder: ![Mobile Responsive](docs/screenshots/mobile-responsive.png) -->`<br>*[Insert Mobile 375px / Tablet 768px Screenshot]* |
+| ![Desktop Storefront](docs/screenshots/desktop-home.png) | ![Mobile Responsive](docs/screenshots/mobile-responsive.png) |
 
-| Checkout & Payment Feedback States | Seller & Admin Analytics Dashboards |
+| Checkout & GST Breakdown | Admin Central Administration & JDBC Analytics |
 |---|---|
-| `<!-- Placeholder: ![Checkout Payment](docs/screenshots/checkout-payment.png) -->`<br>*[Insert Checkout GST Breakdown & Payment Flow Screenshot]* | `<!-- Placeholder: ![Admin Seller Dashboard](docs/screenshots/admin-seller-dashboard.png) -->`<br>*[Insert Seller Portal / Admin Dashboard Screenshot]* |
+| ![Checkout Payment](docs/screenshots/checkout-payment.png) | ![Admin Seller Dashboard](docs/screenshots/admin-seller-dashboard.png) |
 
 ---
 
 ## 👥 Team Members & Contributions
 
-> Update each member's specific module ownership and git contributions below prior to final submission.
-
 | Team Member | Role | Primary Responsibilities & Contributions |
 |---|---|---|
-| **Sahil Gaur** | *[Lead / Full-Stack Architect]* | *[Placeholder: Spring Boot core architecture, transactional checkout & concurrency, security hardening, CI/CD]* |
-| **Shani** | *[Backend / Database Engineer]* | *[Placeholder: JPA entity design, Flyway migrations, JDBC analytics, payment & webhook workflows]* |
-| **Suman Kumar** | *[Frontend / UI-UX Engineer]* | *[Placeholder: React 19 storefront, Tailwind CSS v4 responsive design, cart & checkout UI flows]* |
-| **Sunny Kumar** | *[QA & Integration Engineer]* | *[Placeholder: JUnit 5 integration/security test suites, E2E verification, documentation]* |
+| **Sahil Gaur** | Lead / Full-Stack Architect | Spring Boot 3 modular backend (`OrderService`, `OrderPricingService`, `OrderFulfillmentService`), optimistic locking (`@Version`), Spring Security 6 & JWT hardening, rate limiting, and GitHub Actions CI/CD pipeline (`.github/workflows/ci.yml`). |
+| **Shani** | Backend & Database Engineer | 18 normalized JPA entities (`User`, `Product`, `Order`, `SubOrder`, `FlashDeal`), Flyway migrations (`V1`–`V4`), PostgreSQL/H2 schema constraints & indexes, `SalesAnalyticsJdbcDao`, and Razorpay HMAC/webhook idempotency workflows. |
+| **Suman Kumar** | Frontend & UI/UX Engineer | React 19 + Vite 8 + Tailwind CSS v4 storefront (`HomePage`, `CatalogPage`, `ProductDetailPage`, `CartPage`, `CheckoutPage`, `SellerPortalPage`, `AdminDashboardPage`), API client (`frontend/src/api/client.js`), accessible modals/focus traps, and Vite proxy setup. |
+| **Sunny Kumar** | QA, Testing & Documentation Engineer | 18 JUnit 5 backend integration/security test suites (137 tests), JaCoCo & Checkstyle quality gates, frontend `oxlint`/Node unit test suites, 4-tier E2E suite (`e2e/`), `README.md`, `docs/ARCHITECTURE.md`, and `CONTRIBUTING.md`. |
 
 ---
 
