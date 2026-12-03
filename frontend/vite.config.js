@@ -2,6 +2,19 @@ import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
+const backendTarget = (globalThis.process?.env?.VITE_BACKEND_TARGET || 'http://localhost:8080').trim();
+
+const backendProxy = {
+  '/api': {
+    target: backendTarget,
+    changeOrigin: true
+  },
+  '/uploads': {
+    target: backendTarget,
+    changeOrigin: true
+  }
+};
+
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -27,11 +40,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    proxy: {
-      '/api': {
-        target: 'http://localhost:8080',
-        changeOrigin: true
-      }
-    }
+    proxy: backendProxy
+  },
+  preview: {
+    port: 4173,
+    proxy: backendProxy
   }
 })

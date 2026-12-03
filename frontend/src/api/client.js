@@ -1,10 +1,38 @@
 // API client connecting to Spring Boot backend (supports VITE_API_URL for Vercel/remote hosting)
 const rawApiUrl = (import.meta.env?.VITE_API_URL || '').trim().replace(/\/+$/, '');
+export const API_ORIGIN = rawApiUrl.replace(/\/api$/, '');
 export const BASE_URL = rawApiUrl
   ? rawApiUrl.endsWith('/api')
     ? rawApiUrl
     : `${rawApiUrl}/api`
   : '/api';
+
+export function resolveAssetUrl(url) {
+  if (typeof url !== 'string' || !API_ORIGIN) {
+    return url;
+  }
+  return url.startsWith('/uploads/') ? `${API_ORIGIN}${url}` : url;
+}
+
+function normalizeMediaPayload(value) {
+  if (!API_ORIGIN || value === null || value === undefined) {
+    return value;
+  }
+  if (typeof value === 'string') {
+    return resolveAssetUrl(value);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizeMediaPayload(item));
+  }
+  if (typeof value === 'object') {
+    const out = {};
+    for (const [k, v] of Object.entries(value)) {
+      out[k] = normalizeMediaPayload(v);
+    }
+    return out;
+  }
+  return value;
+}
 
 export function generateUuid() {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -73,7 +101,8 @@ export async function apiRequest(endpoint, options = {}) {
       throw invalidErr;
     }
 
-    return data?.data !== undefined ? data.data : data;
+    const payload = data?.data !== undefined ? data.data : data;
+    return normalizeMediaPayload(payload);
   } catch (error) {
     clearTimeout(timeoutId);
     if (error?.name === 'AbortError') {
@@ -298,7 +327,8 @@ export const api = {
         invalidErr.status = 502;
         throw invalidErr;
       }
-      return data?.data !== undefined ? data.data : data;
+      const payload = data?.data !== undefined ? data.data : data;
+      return normalizeMediaPayload(payload);
     } catch (error) {
       clearTimeout(timeoutId);
       if (error?.name === 'AbortError') {

@@ -686,16 +686,18 @@ export function Navbar({
       <div className="py-1">
         {isSeller ? (
           <>
-            <button
-              type="button"
-              onClick={() => {
-                handleDemoSwitch('BUYER');
-                setShowUserMenu(false);
-              }}
-              className="w-full text-left px-4 py-2 text-xs hover:bg-gray-50 flex items-center gap-2.5 text-gray-700 cursor-pointer font-medium"
-            >
-              <User className="w-4 h-4 text-sk-navy" /> Switch to Buyer Mode
-            </button>
+            {import.meta.env.DEV && (
+              <button
+                type="button"
+                onClick={() => {
+                  handleDemoSwitch('BUYER');
+                  setShowUserMenu(false);
+                }}
+                className="w-full text-left px-4 py-2 text-xs hover:bg-gray-50 flex items-center gap-2.5 text-gray-700 cursor-pointer font-medium"
+              >
+                <User className="w-4 h-4 text-sk-navy" /> Switch to Buyer Mode
+              </button>
+            )}
 
             <button
               type="button"
@@ -1341,16 +1343,18 @@ export function Navbar({
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setIsMobileMenuOpen(false);
-                        handleDemoSwitch('BUYER');
-                      }}
-                      className="w-full flex items-center gap-3 px-3 py-2 text-xs font-semibold rounded-md hover:bg-gray-100 transition text-gray-800 cursor-pointer text-left"
-                    >
-                      <User className="w-4 h-4 text-sk-navy" /> Switch to Buyer Mode
-                    </button>
+                    {import.meta.env.DEV && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setIsMobileMenuOpen(false);
+                          handleDemoSwitch('BUYER');
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2 text-xs font-semibold rounded-md hover:bg-gray-100 transition text-gray-800 cursor-pointer text-left"
+                      >
+                        <User className="w-4 h-4 text-sk-navy" /> Switch to Buyer Mode
+                      </button>
+                    )}
                     <button
                       type="button"
                       onClick={() => {
