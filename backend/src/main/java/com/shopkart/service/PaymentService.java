@@ -308,7 +308,7 @@ public class PaymentService {
     }
 
     private Optional<PaymentResponse> awaitExistingPayment(Long userId, String idemKey) {
-        for (int attempt = 0; attempt < 5; attempt++) {
+        for (int attempt = 0; attempt < 20; attempt++) {
             Optional<PaymentResponse> existing = idempotencyService.getExistingPayment(userId, idemKey);
             if (existing.isPresent()) {
                 return existing;
@@ -845,7 +845,7 @@ public class PaymentService {
         if (webhookEventRepository == null) {
             return false;
         }
-        for (int attempt = 0; attempt < 5; attempt++) {
+        for (int attempt = 0; attempt < 20; attempt++) {
             if (webhookEventRepository.existsByEventId(eventId)) {
                 return true;
             }

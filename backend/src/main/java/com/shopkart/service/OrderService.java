@@ -199,7 +199,7 @@ public class OrderService {
     }
 
     private Optional<OrderDto> awaitExistingOrder(Long userId, String idemKey) {
-        for (int attempt = 0; attempt < 5; attempt++) {
+        for (int attempt = 0; attempt < 20; attempt++) {
             Optional<OrderDto> existing = idempotencyService.getExistingOrder(userId, idemKey);
             if (existing.isPresent()) {
                 return existing;
