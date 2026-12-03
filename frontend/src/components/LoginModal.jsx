@@ -3,6 +3,7 @@ import {
   X,
   User,
   Lock,
+  Loader2,
   Mail,
   Phone,
   Store,
@@ -12,6 +13,7 @@ import {
   CheckCircle2,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
 import { handleImageError } from '../utils/imageFallback';
 import { restoreFocusIfConnected, trapFocusInContainer } from '../utils/focusTrap';
 
@@ -79,6 +81,7 @@ export function getPasswordStrength(pwd) {
 
 export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
   const { login, register, loginDemo } = useAuth();
+  const toast = useToast();
   const [mode, setMode] = useState(initialMode); // 'login', 'register', 'seller_reg'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -92,6 +95,8 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
   const [touched, setTouched] = useState({});
   const [fieldErrors, setFieldErrors] = useState({});
   const [error, setError] = useState('');
+  const [emailExistsConflict, setEmailExistsConflict] = useState(false);
+  const [invalidCredentialsPrompt, setInvalidCredentialsPrompt] = useState(false);
   const [loading, setLoading] = useState(false);
   const submittingRef = useRef(false);
   const prevFocusRef = useRef(null);
@@ -115,6 +120,8 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
       setFieldErrors({});
       setTouched({});
       setError('');
+      setEmailExistsConflict(false);
+      setInvalidCredentialsPrompt(false);
       setShowPassword(false);
       setShowConfirmPassword(false);
       setShowForgotHelp(false);
@@ -132,6 +139,8 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
     setFieldErrors({});
     setTouched({});
     setError('');
+    setEmailExistsConflict(false);
+    setInvalidCredentialsPrompt(false);
     setShowPassword(false);
     setShowConfirmPassword(false);
     setShowForgotHelp(false);
@@ -168,6 +177,15 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
 
   const handleFieldChange = (field, value, setter) => {
     setter(value);
+    if (error) {
+      setError('');
+    }
+    if (emailExistsConflict) {
+      setEmailExistsConflict(false);
+    }
+    if (invalidCredentialsPrompt) {
+      setInvalidCredentialsPrompt(false);
+    }
     const nextValues = getCurrentValues({ [field]: value });
     if (touched[field] || fieldErrors[field]) {
       const msg = validateSingleField(field, nextValues);
@@ -229,6 +247,8 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
     setFieldErrors({});
     setTouched({});
     setError('');
+    setEmailExistsConflict(false);
+    setInvalidCredentialsPrompt(false);
     setPassword('');
     setConfirmPassword('');
     setShowPassword(false);
@@ -260,6 +280,8 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
     e.preventDefault();
     if (submittingRef.current || loading) return;
     setError('');
+    setEmailExistsConflict(false);
+    setInvalidCredentialsPrompt(false);
     if (!validateForm()) return;
 
     submittingRef.current = true;
@@ -268,6 +290,7 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
     try {
       if (mode === 'login') {
         await login(email.trim(), password);
+        toast.success('Welcome back! You are now signed in.');
       } else {
         await register({
           name: name.trim(),
@@ -277,10 +300,30 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
           role: mode === 'seller_reg' ? 'SELLER' : 'BUYER',
           storeName: mode === 'seller_reg' ? storeName.trim() : undefined,
         });
+        toast.success(
+          mode === 'seller_reg'
+            ? 'Seller account created! Welcome to ShopKart.'
+            : 'Account created! You are now signed in.'
+        );
       }
       onClose();
     } catch (err) {
-      setError(err.message || 'Authentication failed');
+      const isDuplicateEmail =
+        mode !== 'login' &&
+        (err?.code === 'EMAIL_EXISTS' ||
+          err?.status === 409 ||
+          /already\s+(?:registered|exists)/i.test(err?.message || ''));
+      if (isDuplicateEmail) {
+        setEmailExistsConflict(true);
+        setInvalidCredentialsPrompt(false);
+        setError('An account with this email already exists.');
+      } else {
+        setEmailExistsConflict(false);
+        setInvalidCredentialsPrompt(
+          mode === 'login' && (err?.status === 401 || err?.code === 'INVALID_CREDENTIALS')
+        );
+        setError(err?.message || 'Authentication failed');
+      }
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -290,13 +333,16 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
   const handleQuickDemo = async (role) => {
     if (!import.meta.env.DEV || submittingRef.current || loading) return;
     setError('');
+    setEmailExistsConflict(false);
+    setInvalidCredentialsPrompt(false);
     submittingRef.current = true;
     setLoading(true);
     try {
       await loginDemo(role);
+      toast.success(`Signed in as ${role.toLowerCase()} demo account.`);
       onClose();
     } catch (err) {
-      setError(err.message || 'Demo login failed');
+      setError(err?.message || 'Demo login failed');
     } finally {
       submittingRef.current = false;
       setLoading(false);
@@ -385,11 +431,32 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
         </div>
 
         {/* Right Side: Form & Quick Logins */}
-        <div className="p-5 sm:p-7 md:w-7/12 flex flex-col justify-between">
+        <div className="p-5 pt-11 sm:p-7 sm:pt-12 md:w-7/12 flex flex-col justify-between">
           <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
             {error && (
-              <div role="alert" className="bg-red-50 text-red-700 text-xs p-2.5 rounded border border-red-200 font-medium">
-                {error}
+              <div
+                role="alert"
+                className="bg-red-50 text-red-700 text-xs p-3 rounded border border-red-200 font-medium flex flex-col gap-1.5"
+              >
+                <span>{error}</span>
+                {emailExistsConflict && mode !== 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode('login')}
+                    className="self-start text-xs font-bold text-sk-navy hover:text-sk-navy-dark underline cursor-pointer rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sk-navy"
+                  >
+                    Log in with {email.trim()} instead
+                  </button>
+                )}
+                {invalidCredentialsPrompt && mode === 'login' && (
+                  <button
+                    type="button"
+                    onClick={() => switchMode('register')}
+                    className="self-start text-xs font-bold text-sk-navy hover:text-sk-navy-dark underline cursor-pointer rounded-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sk-navy"
+                  >
+                    New to ShopKart? Create an account instead
+                  </button>
+                )}
               </div>
             )}
 
@@ -677,9 +744,14 @@ export function LoginModal({ isOpen, onClose, initialMode = 'login' }) {
             <button
               type="submit"
               disabled={loading}
+              aria-busy={loading}
               className="w-full bg-sk-orange hover:bg-sk-orange-hover text-white font-bold py-2.5 rounded shadow-sm transition text-sm cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center gap-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sk-navy focus-visible:ring-offset-2"
             >
-              <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+              {loading ? (
+                <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
+              ) : (
+                <Lock className="w-4 h-4 shrink-0" aria-hidden="true" />
+              )}
               <span>
                 {loading
                   ? 'Processing...'

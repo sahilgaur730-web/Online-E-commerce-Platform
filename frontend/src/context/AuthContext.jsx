@@ -35,25 +35,41 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
+    let active = true;
     async function loadUser() {
       if (token) {
         try {
           const profile = await api.getMe();
-          setUser(profile);
-        } catch (err) {
-          console.error('Failed to restore session:', err);
-          logout();
+          if (active) {
+            setUser(profile);
+          }
+        } catch {
+          if (active) {
+            logout();
+          }
         }
       }
-      setLoading(false);
+      if (active) {
+        setLoading(false);
+      }
     }
     loadUser();
+    return () => {
+      active = false;
+    };
   }, [token, logout]);
 
   const login = async (email, password) => {
-    const res = await api.login({ email, password });
-    localStorage.setItem('shopkart_token', res.token);
-    setToken(res.token);
+    const normalizedEmail = typeof email === 'string' ? email.trim().toLowerCase() : email;
+    const res = await api.login({ email: normalizedEmail, password });
+    if (res?.token) {
+      try {
+        localStorage.setItem('shopkart_token', res.token);
+      } catch {
+        // ignore storage errors
+      }
+      setToken(res.token);
+    }
     setUser({
       id: res.id,
       name: res.name,
@@ -65,9 +81,19 @@ export function AuthProvider({ children }) {
   };
 
   const register = async (userData) => {
-    const res = await api.register(userData);
-    localStorage.setItem('shopkart_token', res.token);
-    setToken(res.token);
+    const normalizedPayload = {
+      ...userData,
+      email: typeof userData?.email === 'string' ? userData.email.trim().toLowerCase() : userData?.email,
+    };
+    const res = await api.register(normalizedPayload);
+    if (res?.token) {
+      try {
+        localStorage.setItem('shopkart_token', res.token);
+      } catch {
+        // ignore storage errors
+      }
+      setToken(res.token);
+    }
     setUser({
       id: res.id,
       name: res.name,

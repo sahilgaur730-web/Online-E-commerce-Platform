@@ -45,40 +45,120 @@ export function generateUuid() {
   });
 }
 
-function getHeaders() {
+function isPublicAuthEndpoint(endpoint) {
+  const path = String(endpoint || '').split('?')[0].replace(/\/+$/, '');
+  return path === '/auth/login' || path === '/auth/register' || path === '/auth/signup';
+}
+
+function getHeaders(endpoint) {
   const headers = {
     'Content-Type': 'application/json',
   };
-  const token = localStorage.getItem('shopkart_token');
-  if (token) {
-    headers['Authorization'] = `Bearer ${token}`;
+  if (!isPublicAuthEndpoint(endpoint)) {
+    try {
+      const token = localStorage.getItem('shopkart_token');
+      if (token) {
+        headers['Authorization'] = `Bearer ${token}`;
+      }
+    } catch {
+      // ignore storage errors
+    }
   }
   return headers;
+}
+
+function formatNormalizedErrorMessage(endpoint, status, data) {
+  const isPublicAuth = isPublicAuthEndpoint(endpoint);
+
+  if (status === 401) {
+    if (isPublicAuth) {
+      return { message: 'Invalid email or password', code: 'INVALID_CREDENTIALS' };
+    }
+    return { message: 'Your session has expired. Please log in again.', code: 'SESSION_EXPIRED' };
+  }
+
+  const rawMsg = typeof data?.message === 'string' ? data.message : '';
+  const isRegister = String(endpoint || '').split('?')[0] === '/auth/register';
+  if (
+    status === 409 ||
+    (status === 400 && isRegister && /already\s+(?:registered|exists)/i.test(rawMsg))
+  ) {
+    return {
+      message: 'An account with this email already exists. Please log in instead.',
+      code: 'EMAIL_EXISTS',
+    };
+  }
+
+  if (status === 400 && data?.data && typeof data.data === 'object' && !Array.isArray(data.data)) {
+    const fieldMessages = Object.values(data.data)
+      .filter((msg) => typeof msg === 'string' && msg.trim().length > 0);
+    if (fieldMessages.length > 0) {
+      return { message: fieldMessages.join('. '), code: 'VALIDATION_ERROR' };
+    }
+  }
+
+  if (status >= 500) {
+    return {
+      message: 'Service temporarily unavailable. Please try again shortly.',
+      code: 'SERVER_ERROR',
+    };
+  }
+
+  return {
+    message: rawMsg || `Request failed with status ${status}`,
+    code: null,
+  };
 }
 
 export async function apiRequest(endpoint, options = {}) {
   const url = `${BASE_URL}${endpoint}`;
   const timeoutMs = options.timeout || 15000;
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  const externalSignal = options.signal;
+  const handleExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      clearTimeout(timeoutId);
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    externalSignal.addEventListener('abort', handleExternalAbort, { once: true });
+  }
+
+  const mergedHeaders = {
+    ...getHeaders(endpoint),
+    ...(options.headers || {}),
+  };
+  if (isPublicAuthEndpoint(endpoint)) {
+    delete mergedHeaders.Authorization;
+    delete mergedHeaders.authorization;
+  }
 
   const config = {
     ...options,
-    signal: options.signal || controller.signal,
-    headers: {
-      ...getHeaders(),
-      ...(options.headers || {}),
-    },
+    signal: controller.signal,
+    headers: mergedHeaders,
   };
 
   try {
     const response = await fetch(url, config);
     clearTimeout(timeoutId);
 
-    // Centralized 401 handling for expired or revoked JWT sessions
-    if (response.status === 401 && !endpoint.includes('/auth/login')) {
-      localStorage.removeItem('shopkart_token');
-      localStorage.removeItem('shopkart_user');
+    // Centralized 401 handling strictly for expired or revoked JWT sessions (never on /auth/login or /auth/register)
+    if (response.status === 401 && !isPublicAuthEndpoint(endpoint)) {
+      try {
+        localStorage.removeItem('shopkart_token');
+        localStorage.removeItem('shopkart_user');
+      } catch {
+        // ignore storage errors
+      }
       if (typeof window !== 'undefined') {
         window.dispatchEvent(new CustomEvent('shopkart:auth_expired'));
       }
@@ -88,15 +168,16 @@ export async function apiRequest(endpoint, options = {}) {
     const data = await response.json().catch(() => null);
 
     if (!response.ok) {
-      const errorMsg = data?.message || `Request failed with status ${response.status}`;
-      const err = new Error(errorMsg);
+      const normalized = formatNormalizedErrorMessage(endpoint, response.status, data);
+      const err = new Error(normalized.message);
       err.status = response.status;
+      err.code = normalized.code;
       err.data = data;
       throw err;
     }
 
     if (response.status !== 204 && data === null && !contentType.includes('application/json')) {
-      const invalidErr = new Error('Backend API did not return a JSON response');
+      const invalidErr = new Error('Service temporarily unavailable. Please try again shortly.');
       invalidErr.status = 502;
       throw invalidErr;
     }
@@ -106,11 +187,23 @@ export async function apiRequest(endpoint, options = {}) {
   } catch (error) {
     clearTimeout(timeoutId);
     if (error?.name === 'AbortError') {
+      if (externalSignal?.aborted && !timedOut) {
+        throw error;
+      }
       const timeoutErr = new Error(`Request timed out after ${timeoutMs / 1000}s. Please check your connection.`);
       timeoutErr.status = 408;
       throw timeoutErr;
     }
+    if (error instanceof TypeError && error.status === undefined) {
+      const netErr = new Error('Unable to connect to the server. Please check your connection and try again.');
+      netErr.status = 0;
+      throw netErr;
+    }
     throw error;
+  } finally {
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', handleExternalAbort);
+    }
   }
 }
 
@@ -237,6 +330,8 @@ export const api = {
     apiRequest(`/addresses/${id}`, {
       method: 'DELETE',
     }),
+  lookupPincode: (pincode, options = {}) =>
+    apiRequest(`/addresses/pincode/${encodeURIComponent(pincode)}`, options),
 
   // Reviews
   getReviews: (productId) => apiRequest(`/products/${productId}/reviews`),

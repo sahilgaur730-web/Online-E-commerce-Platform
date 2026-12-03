@@ -32,7 +32,9 @@ export interface Address {
   city: string;
   state: string;
   landmark?: string;
-  addressType: 'HOME' | 'WORK';
+  addressType: 'HOME' | 'WORK' | 'OTHER';
+  latitude?: number | null;
+  longitude?: number | null;
   isDefault: boolean;
   createdAt: string;
 }
