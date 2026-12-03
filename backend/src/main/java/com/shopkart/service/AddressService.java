@@ -44,14 +44,16 @@ public class AddressService {
 
         Address address = new Address();
         address.setUser(user);
-        address.setFullName(dto.getFullName());
-        address.setPhone(dto.getPhone());
-        address.setPincode(dto.getPincode());
-        address.setStreetAddress(dto.getStreetAddress());
-        address.setCity(dto.getCity());
-        address.setState(dto.getState());
-        address.setLandmark(dto.getLandmark());
-        address.setAddressType(dto.getAddressType() != null ? dto.getAddressType() : "HOME");
+        address.setFullName(dto.getFullName().trim());
+        address.setPhone(dto.getPhone().trim());
+        address.setPincode(dto.getPincode().trim());
+        address.setStreetAddress(dto.getStreetAddress().trim());
+        address.setCity(dto.getCity().trim());
+        address.setState(dto.getState().trim());
+        address.setLandmark(normalizeLandmark(dto.getLandmark()));
+        address.setAddressType(normalizeAddressType(dto.getAddressType()));
+        address.setLatitude(dto.getLatitude());
+        address.setLongitude(dto.getLongitude());
 
         if (existing.isEmpty() || dto.isDefault()) {
             address.setDefault(true);
@@ -75,14 +77,16 @@ public class AddressService {
             throw new AccessDeniedException("Unauthorized access to address");
         }
 
-        address.setFullName(dto.getFullName());
-        address.setPhone(dto.getPhone());
-        address.setPincode(dto.getPincode());
-        address.setStreetAddress(dto.getStreetAddress());
-        address.setCity(dto.getCity());
-        address.setState(dto.getState());
-        address.setLandmark(dto.getLandmark());
-        address.setAddressType(dto.getAddressType());
+        address.setFullName(dto.getFullName().trim());
+        address.setPhone(dto.getPhone().trim());
+        address.setPincode(dto.getPincode().trim());
+        address.setStreetAddress(dto.getStreetAddress().trim());
+        address.setCity(dto.getCity().trim());
+        address.setState(dto.getState().trim());
+        address.setLandmark(normalizeLandmark(dto.getLandmark()));
+        address.setAddressType(normalizeAddressType(dto.getAddressType()));
+        address.setLatitude(dto.getLatitude());
+        address.setLongitude(dto.getLongitude());
 
         if (dto.isDefault() && !address.isDefault()) {
             List<Address> existing = addressRepository.findByUserIdOrderByIsDefaultDescCreatedAtDesc(userId);
@@ -117,8 +121,28 @@ public class AddressService {
         dto.setCity(a.getCity());
         dto.setState(a.getState());
         dto.setLandmark(a.getLandmark());
-        dto.setAddressType(a.getAddressType());
+        dto.setAddressType(normalizeAddressType(a.getAddressType()));
+        dto.setLatitude(a.getLatitude());
+        dto.setLongitude(a.getLongitude());
         dto.setDefault(a.isDefault());
         return dto;
+    }
+
+    private String normalizeAddressType(String addressType) {
+        if (addressType == null || addressType.isBlank()) {
+            return "HOME";
+        }
+        String normalized = addressType.trim().toUpperCase();
+        if ("HOME".equals(normalized) || "WORK".equals(normalized) || "OTHER".equals(normalized)) {
+            return normalized;
+        }
+        return "HOME";
+    }
+
+    private String normalizeLandmark(String landmark) {
+        if (landmark == null || landmark.isBlank()) {
+            return null;
+        }
+        return landmark.trim();
     }
 }

@@ -1,6 +1,9 @@
 package com.shopkart.dto;
 
+import jakarta.validation.constraints.DecimalMax;
+import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
 
 public class AddressDto {
     private Long id;
@@ -9,9 +12,11 @@ public class AddressDto {
     private String fullName;
 
     @NotBlank(message = "Phone is required")
+    @Pattern(regexp = "^$|^[6-9]\\d{9}$", message = "Enter a valid 10-digit Indian mobile number")
     private String phone;
 
     @NotBlank(message = "Pincode is required")
+    @Pattern(regexp = "^$|^[1-9]\\d{5}$", message = "Enter a valid 6-digit Indian PIN code")
     private String pincode;
 
     @NotBlank(message = "Street address is required")
@@ -24,7 +29,18 @@ public class AddressDto {
     private String state;
 
     private String landmark;
-    private String addressType = "HOME"; // HOME or WORK
+
+    @Pattern(regexp = "^$|^(?i)(HOME|WORK|OTHER)$", message = "Address type must be HOME, WORK, or OTHER")
+    private String addressType = "HOME"; // HOME, WORK, or OTHER
+
+    @DecimalMin(value = "-90.0", message = "Latitude must be between -90 and 90")
+    @DecimalMax(value = "90.0", message = "Latitude must be between -90 and 90")
+    private Double latitude;
+
+    @DecimalMin(value = "-180.0", message = "Longitude must be between -180 and 180")
+    @DecimalMax(value = "180.0", message = "Longitude must be between -180 and 180")
+    private Double longitude;
+
     private boolean isDefault = false;
 
     public AddressDto() {
@@ -100,6 +116,22 @@ public class AddressDto {
 
     public void setAddressType(String addressType) {
         this.addressType = addressType;
+    }
+
+    public Double getLatitude() {
+        return latitude;
+    }
+
+    public void setLatitude(Double latitude) {
+        this.latitude = latitude;
+    }
+
+    public Double getLongitude() {
+        return longitude;
+    }
+
+    public void setLongitude(Double longitude) {
+        this.longitude = longitude;
     }
 
     public boolean isDefault() {
